@@ -1,0 +1,439 @@
+import XCTest
+@testable import TaktiCore
+import PaceCore
+
+/// Chat lines against the design reference (bp.py), and the popover's words for the comp states.
+final class ChatAndDisplayTests: XCTestCase {
+    static let jan1 = ISO8601DateFormatter().date(from: "2027-01-01T00:00:00Z")!
+    static let dec = WorkCalendar(daysOff: []).cycleWorkdays(resetsAt: jan1)!
+    static let share = 1250.0 / 23
+    static let farH = [1.04, 1.62, 1.24, 1.43, 1.14, 0.95, 1.89, 1.33, 1.53, 1.24, 1.43, 1.53]
+    // Thu Dec 17 2026, 12:30 PM Denver: workday 13 of 23.
+    static let now = ISO8601DateFormatter().date(from: "2026-12-17T19:30:00Z")!
+
+    func d(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
+
+    func plan(before: Double, spent: Double) -> PlanResult {
+        Plan.compute(PlanInputs(cap: 1250, workdays: Self.dec, today: Self.dec[12], dayFraction: 0.5,
+                                spendBeforeToday: before, spendNow: before + spent))
+    }
+
+    func words(_ p: PlanResult) -> Words { Words(plan: p, calendar: WorkCalendar(daysOff: []), resetsAt: Self.jan1, now: Self.now) }
+
+    /// bp.py's four states as plans: (plan, past-day spends).
+    func bpState(_ name: String) -> (PlanResult, [Double]) {
+        let planY = 12 * Self.share
+        switch name {
+        case "behind": return (plan(before: 599, spent: 10), [])
+        case "on": return (plan(before: planY, spent: 27), [])
+        case "mostly": return (plan(before: planY, spent: 25), [])
+        default: return (plan(before: 900, spent: 111), Self.farH.map { $0 * Self.share })
+        }
+    }
+
+    func testChatLinesMatchTheReferenceScript() {
+        for name in ["behind", "on", "mostly", "far"] {
+            let (p, past) = bpState(name)
+            let c = ChatLine.build(plan: p, words: words(p), pastSpends: past, stale: false, ageMinutes: 1)
+            XCTAssertEqual(c.text + "\n" + (c.row ?? ""), BPGolden.output["\(name)/emoji"], name)
+        }
+    }
+
+    func testStatusLinesMatchTheReferenceScript() {
+        for name in ["behind", "on", "mostly", "far"] {
+            let (p, past) = bpState(name)
+            let c = ChatLine.build(plan: p, words: words(p), pastSpends: past, stale: false, ageMinutes: 1)
+            for (mode, dark) in [("ansi-light", false), ("ansi-dark", true)] {
+                let got = ChatLine.statusLine(text: c.text, plan: p, pastSpends: past, dark: dark)
+                XCTAssertEqual(got, BPGolden.output["\(name)/\(mode)"], "\(name) \(mode)")
+            }
+        }
+    }
+
+    func assertSameWithin1(_ a: String, _ b: String, _ msg: String, file: StaticString = #filePath, line: UInt = #line) {
+        func split(_ s: String) -> (String, [Int]) {
+            var skeleton = "", nums: [Int] = [], cur = ""
+            for ch in s {
+                if ch.isASCII && ch.isNumber { cur.append(ch); continue }
+                if !cur.isEmpty { nums.append(Int(cur)!); skeleton += "#"; cur = "" }
+                skeleton.append(ch)
+            }
+            if !cur.isEmpty { nums.append(Int(cur)!); skeleton += "#" }
+            return (skeleton, nums)
+        }
+        let (sa, na) = split(a), (sb, nb) = split(b)
+        XCTAssertEqual(sa, sb, msg, file: file, line: line)
+        XCTAssertEqual(na.count, nb.count, msg, file: file, line: line)
+        let off = zip(na, nb).filter { abs($0 - $1) > 1 }
+        XCTAssertTrue(off.isEmpty, "\(msg): \(off)", file: file, line: line)
+    }
+
+    func testChatRowRules() {
+        let (on, _) = bpState("on")
+        let row = ChatLine.build(plan: on, words: words(on), pastSpends: [], stale: false, ageMinutes: 1).row!
+        // 10 cells plus the pin, one space between each; the pin does not replace a cell.
+        let cells = row.dropFirst("Today ".count).split(separator: " ")
+        XCTAssertEqual(cells.count, 11)
+        XCTAssertEqual(cells.filter { $0 == "\u{1F4CD}" }.count, 1)
+        XCTAssertFalse(row.contains("\u{1F525}"))
+        // Month view only once today is past its allowance.
+        XCTAssertFalse(ChatLine.monthView(on))
+        XCTAssertTrue(ChatLine.monthView(bpState("far").0))
+        XCTAssertEqual(ChatLine.monthCell(ratio: 0.74), "\u{1F7E6}")
+        XCTAssertEqual(ChatLine.monthCell(ratio: 1.25), "\u{1F7EA}")
+        XCTAssertEqual(ChatLine.monthCell(ratio: 1.49), "\u{1F7EA}")
+        XCTAssertEqual(ChatLine.monthCell(ratio: 1.5), "\u{1F7E5}")
+    }
+
+    func testPaceColorsAreBPlusVibrant() {
+        XCTAssertEqual(Palette.pace(.behind, dark: false).hex, "#1E5BD8")
+        XCTAssertEqual(Palette.pace(.onPace, dark: false).hex, "#7A68A6")
+        XCTAssertEqual(Palette.pace(.farAhead, dark: false).hex, "#C2184A")
+        XCTAssertEqual(Palette.pace(.behind, dark: true).hex, "#6FA0FF")
+        XCTAssertEqual(Palette.pace(.onPace, dark: true).hex, "#BBA2DE")
+        XCTAssertEqual(Palette.pace(.farAhead, dark: true).hex, "#FF5C7C")
+        XCTAssertEqual(Palette.unspent(dark: false).hex, "#DCDDE2")
+        XCTAssertEqual(Palette.unspent(dark: true).hex, "#3C3E46")
+        // A bar on the even-share line is neutral; the comp's 17.5 pt past day is #7368AB.
+        XCTAssertEqual(Palette.bar(height: 19.2, line: 19.2, dark: false).hex, "#7A68A6")
+        XCTAssertEqual(Palette.bar(height: 48, line: 19.2, dark: false).hex, "#C2184A")
+        XCTAssertEqual(Palette.bar(height: 2, line: 19.2, dark: false).hex, "#1E5BD8")
+        XCTAssertEqual(Palette.bar(height: 17.5, line: 19.2, dark: false).hex, "#7368AB")
+        let darkEnds = Palette.ends(dark: true)
+        XCTAssertEqual(Palette.bar(height: 26.6, line: 19.2, dark: true),
+                       Palette.mix(darkEnds.neutral, darkEnds.crimson, 7.4 / 9.6))
+    }
+
+    /// 50% or more over the share is full crimson; between 1x and 1.5x it blends; the blue side is unchanged.
+    func testFullCrimsonAtOneAndAHalfTimesTheShare() {
+        for dark in [false, true] {
+            let e = Palette.ends(dark: dark)
+            XCTAssertEqual(Palette.bar(height: 19.2 * 1.5, line: 19.2, dark: dark), e.crimson)
+            XCTAssertEqual(Palette.bar(height: 19.2 * 2, line: 19.2, dark: dark), e.crimson)
+            XCTAssertEqual(Palette.bar(height: 48, line: 19.2, dark: dark), e.crimson)
+            XCTAssertEqual(Palette.bar(height: 19.2 * 1.25, line: 19.2, dark: dark), Palette.mix(e.neutral, e.crimson, 0.5))
+            XCTAssertEqual(Palette.bar(height: 19.2, line: 19.2, dark: dark), e.neutral)
+            XCTAssertEqual(Palette.bar(height: 2, line: 19.2, dark: dark), e.blue)
+            XCTAssertEqual(Palette.bar(height: 10.6, line: 19.2, dark: dark), Palette.mix(e.neutral, e.blue, 0.5))
+        }
+        XCTAssertEqual(Palette.bar(height: 48, line: 19.2, dark: false).hex, "#C2184A")
+        XCTAssertEqual(Palette.bar(height: 48, line: 19.2, dark: true).hex, "#FF5C7C")
+    }
+
+    /// Every bar color, at any height, keeps about 3.5:1 or better against the unspent gray.
+    func testEveryBarColorContrastsWithUnspent() {
+        func lum(_ c: RGB) -> Double {
+            func ch(_ v: Int) -> Double { let x = Double(v) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+            return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b)
+        }
+        func ratio(_ a: RGB, _ b: RGB) -> Double { let (x, y) = (lum(a), lum(b)); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
+        for dark in [false, true] {
+            let bg = Palette.unspent(dark: dark)
+            let all = stride(from: 2.0, through: 48.0, by: 0.1).map { ($0, ratio(Palette.bar(height: $0, line: 19.2, dark: dark), bg)) }
+            let worst = all.min { $0.1 < $1.1 }!
+            print("contrast \(dark ? "dark" : "light"): worst \(String(format: "%.3f", worst.1)) at \(String(format: "%.1f", worst.0)) pt, \(Palette.bar(height: worst.0, line: 19.2, dark: dark).hex)")
+            // Measured 2026-12-15: 3.55 light (the neutral itself), 3.59 dark (full crimson); the same
+            // before and after full crimson moved to 1.5x, since the set of colors did not change.
+            XCTAssertGreaterThanOrEqual(worst.1, 3.54, dark ? "dark" : "light")
+        }
+    }
+
+    // MARK: Popover words for the comp states
+
+    func testDisplayWordsForTheCompStates() {
+        let behind = words(plan(before: 599, spent: 10)).display(stale: false, reading: reading(609), failedSince: false, baseline: nil)
+        XCTAssertEqual(behind.headline, "$97 left today")
+        XCTAssertEqual(behind.paceLines, ["1.0 workdays behind pace"])
+        XCTAssertEqual(behind.todayLabel, "Today $10 of $107 \u{00B7} incl. $53 carried over")
+        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{00B7} height is each day\u{2019}s spend")
+        XCTAssertEqual(behind.workdaysLeft, "10.5")
+        XCTAssertEqual(behind.resets, "Dec 31 at 5 PM")
+        XCTAssertEqual(behind.capUsed, "$609 of $1,250")
+
+        let on = words(plan(before: 12 * Self.share, spent: 27)).display(stale: false, reading: reading(700), failedSince: false, baseline: nil)
+        XCTAssertEqual(on.headline, "$27 left today")
+        XCTAssertEqual(on.paceLines, ["of $54 today \u{00B7} on pace"])
+        XCTAssertEqual(on.todayLabel, "Today $27 of $54")
+        XCTAssertEqual(on.paceTimeLabel, "12:30")
+
+        let ahead = words(plan(before: 685, spent: 49)).display(stale: false, reading: reading(734), failedSince: false, baseline: nil)
+        XCTAssertEqual(ahead.headline, "$5 left today")
+        XCTAssertEqual(ahead.paceLines, ["0.6 workdays ahead of pace"])
+
+        let far = words(plan(before: 900, spent: 111)).display(stale: false, reading: reading(1011), failedSince: false, baseline: nil)
+        XCTAssertEqual(far.headline, "$0 left today")
+        XCTAssertEqual(far.paceLines, ["$57 over today\u{2019}s $54", "5.6 workdays ahead of pace"])
+        XCTAssertEqual(far.todayLabel, "Today $111 of $54")
+    }
+
+    func testAutoRepaceWords() {
+        func auto(_ before: Double, _ spent: Double) -> Display {
+            let p = Plan.compute(PlanInputs(cap: 1250, workdays: Self.dec, today: Self.dec[12], dayFraction: 0.5,
+                                            spendBeforeToday: before, spendNow: before + spent, autoRepace: true))
+            return words(p).display(stale: false, reading: reading(before + spent), failedSince: false, baseline: nil)
+        }
+        let behind = auto(599, 10)
+        XCTAssertEqual(behind.headline, "$49 left today")
+        XCTAssertEqual(behind.paceLines, ["$20 behind today\u{2019}s pace"])
+        XCTAssertEqual(behind.noteLines, ["$59 a day \u{00B7} plan was $54"])
+        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{00B7} auto re-paced at 5:00 PM yesterday")
+        XCTAssertEqual(behind.todayLabel, "Today $10 of $59")
+        let ahead = auto(685, 49)
+        XCTAssertEqual(ahead.paceLines, ["$23 ahead of today\u{2019}s pace"])
+        XCTAssertEqual(ahead.noteLines, ["$51 a day \u{00B7} plan was $54"])
+        let over = auto(900, 111)
+        XCTAssertEqual(over.headline, "$0 left today")
+        XCTAssertEqual(over.paceLines, ["$79 over today\u{2019}s $32"])
+        XCTAssertEqual(over.noteLines, ["$24 a day from tomorrow \u{00B7} plan was $54"])
+        XCTAssertEqual(over.caption, "Workday 13 of 23 \u{00B7} auto re-paced when today went over")
+    }
+
+    func reading(_ used: Double) -> Reading {
+        Reading(takenAt: Self.now.addingTimeInterval(-120), usedDollars: used, limitDollars: 1250, source: "oauth")
+    }
+
+    // MARK: Chart model
+
+    func testChartModelFarAhead() {
+        let p = plan(before: 900, spent: 111)
+        let series = zip(Self.dec.prefix(12), Self.farH).map {
+            DayPoint(date: $0.0, dollars: $0.1 * Self.share, allowance: nil, isWorkday: true, estimated: false, isToday: false)
+        }
+        let m = ChartModel.build(plan: p, series: series)
+        XCTAssertEqual(m.days.count, 23)
+        XCTAssertEqual(m.scale, 2.5 * Self.share, accuracy: 1e-9)
+        XCTAssertEqual(m.lineHeight, 19.2, accuracy: 1e-9)
+        XCTAssertEqual(m.days.filter(\.empty).count, 5)
+        XCTAssertEqual(m.days.filter { $0.kind == .future && $0.height == 1 }.count, 5)
+        let today = m.days[12]
+        XCTAssertEqual(today.kind, .today)
+        XCTAssertEqual(today.height, 111 / (2.5 * Self.share) * 48, accuracy: 1e-9)
+        XCTAssertEqual(today.fillHeight, today.height, accuracy: 1e-9)
+        XCTAssertEqual(m.days[17].tooltip, "Thu Dec 24 \u{00B7} $22 of $54 left unless re-paced")
+        XCTAssertEqual(m.days[22].tooltip, "Thu Dec 31 \u{00B7} no budget left unless re-paced")
+        XCTAssertEqual(m.days[13].tooltip, "Fri Dec 18 \u{00B7} $54 plan")
+    }
+
+    /// Today at 2.85x the share (behind, with carryover): the whole column fits at 48 pt, nothing
+    /// exceeds the top, and the share line and past bars scale down with it.
+    func testTallTodayFitsTheChart() {
+        let before = 12 * Self.share - 1.85 * Self.share
+        let p = plan(before: before, spent: 20)
+        let series = zip(Self.dec.prefix(12), Self.farH).map {
+            DayPoint(date: $0.0, dollars: $0.1 * Self.share, allowance: nil, isWorkday: true, estimated: false, isToday: false)
+        }
+        let m = ChartModel.build(plan: p, series: series)
+        let today = m.days[12]
+        XCTAssertEqual(p.allowance! / p.share, 2.85, accuracy: 0.01)
+        XCTAssertEqual(m.scale, p.allowance!, accuracy: 1e-9)
+        XCTAssertEqual(today.height, 48, accuracy: 1e-9)
+        XCTAssertTrue(m.days.allSatisfy { $0.height <= 48 + 1e-9 }, "nothing is clipped")
+        XCTAssertEqual(m.lineHeight, 48 / 2.85, accuracy: 0.2)   // about 16.8 pt, down from 19.2
+        XCTAssertEqual(today.shareHeight, m.lineHeight, accuracy: 1e-9)
+        // Overspent past the allowance: the spend sets the top.
+        let over = ChartModel.build(plan: plan(before: before, spent: 200), series: series)
+        XCTAssertEqual(over.days[12].height, 48, accuracy: 1e-9)
+        XCTAssertEqual(over.scale, 200, accuracy: 1e-9)
+    }
+
+    func testArrowKeysMoveBetweenDaysAndStopAtTheEnds() {
+        let m = ChartModel.build(plan: plan(before: 652, spent: 27), series: [])
+        XCTAssertEqual(m.step(from: nil, by: 1), 13)   // starts from today (index 12)
+        XCTAssertEqual(m.step(from: nil, by: -1), 11)
+        XCTAssertEqual(m.step(from: 0, by: -1), 0)
+        XCTAssertEqual(m.step(from: 22, by: 1), 22)
+        XCTAssertEqual(m.step(from: 5, by: 1), 6)
+        XCTAssertNil(ChartModel(days: [], scale: 1, lineHeight: 1).step(from: nil, by: 1))
+    }
+
+    func testEveryBarHasASpokenLabel() {
+        let p = plan(before: 900, spent: 111)
+        let series = zip(Self.dec.prefix(12), Self.farH).map {
+            DayPoint(date: $0.0, dollars: $0.1 * Self.share, allowance: nil, isWorkday: true, estimated: $0.0 < "2026-12-11", isToday: false)
+        }
+        let m = ChartModel.build(plan: p, series: series)
+        let labels = m.days.indices.map(m.accessibilityLabel)
+        XCTAssertEqual(labels.count, 23)
+        XCTAssertTrue(labels.allSatisfy { $0.count > 10 })
+        XCTAssertEqual(labels[0], "Tue Dec 1 \u{00B7} $57 (est.)")
+        XCTAssertEqual(labels[12], "Thu Dec 17 \u{00B7} $111 of $54 so far, today")
+        XCTAssertEqual(labels[22], "Thu Dec 31 \u{00B7} no budget left unless re-paced")
+        // Each label starts with its own date, so VoiceOver reads which day it is.
+        for (d, l) in zip(m.days, labels) { XCTAssertTrue(l.hasPrefix(Fmt.day(d.date)), l) }
+    }
+
+    func testChartTodayWhenBehindShowsCarryover() {
+        let p = plan(before: 599, spent: 10)
+        let m = ChartModel.build(plan: p, series: [])
+        let today = m.days.first { $0.kind == .today }!
+        XCTAssertEqual(today.tooltip, "Thu Dec 17 \u{00B7} $54 + $53 carried over")
+        XCTAssertEqual(today.shareHeight, 19.2, accuracy: 1e-9)
+        XCTAssertGreaterThan(today.height, today.shareHeight)
+        XCTAssertEqual(m.days.filter { $0.noReading }.count, 12)
+        XCTAssertTrue(m.days[0].tooltip.hasSuffix("no reading"))
+    }
+
+    func testChartPastHeightsStayFixedAcrossARepace() {
+        let series = zip(Self.dec.prefix(12), [30.0, 41, 25, 38, 44, 29, 35, 40, 33, 39, 47, 49]).map {
+            DayPoint(date: $0.0, dollars: $0.1, allowance: nil, isWorkday: true, estimated: false, isToday: false)
+        }
+        func repaced(_ before: Double) -> PlanResult {
+            let b = Baseline(date: Self.dec[12], spendBefore: before, resetsAt: Self.jan1, setAt: Self.now)
+            return Plan.compute(PlanInputs(cap: 1250, workdays: Self.dec, today: Self.dec[12], dayFraction: 0.5,
+                                           spendBeforeToday: before, spendNow: before + 10, baseline: b))
+        }
+        // A small carryover stays under the usual top, so a re-pace leaves past heights alone.
+        let small1 = ChartModel.build(plan: plan(before: 600, spent: 10), series: series)
+        let small2 = ChartModel.build(plan: repaced(600), series: series)
+        XCTAssertEqual(small1.scale, small2.scale)
+        XCTAssertEqual(small1.days.prefix(12).map(\.height), small2.days.prefix(12).map(\.height))
+
+        // A carryover that sets the top ($202 on a $54 share): the re-pace removes it, so the
+        // chart scales back up to the usual 2.5x share and past bars grow with it.
+        let before = plan(before: 450, spent: 10)
+        let after = repaced(450)
+        let m1 = ChartModel.build(plan: before, series: series)
+        let m2 = ChartModel.build(plan: after, series: series)
+        XCTAssertEqual(m1.scale, before.allowance!, accuracy: 1e-9)
+        XCTAssertEqual(m2.scale, 2.5 * Self.share, accuracy: 1e-9)
+        XCTAssertEqual(m1.days[12].height, 48, accuracy: 1e-9)
+        // The even-share line moves to the new bar tops.
+        XCTAssertEqual(m2.lineHeight, (800.0 / 11) / m2.scale * 48, accuracy: 1e-9)
+        XCTAssertEqual(m2.days.last!.height, m2.lineHeight, accuracy: 1e-9)
+    }
+}
+
+/// Engine-level: re-pace and Undo through the logged settings, month reset, data-folder migration.
+final class EngineFlowTests: XCTestCase {
+    var dir: URL!
+    var engine: Engine!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("takti-\(UUID().uuidString)")
+        engine = Engine(paths: Paths(root: dir))
+        try? engine.settingsStore.mutate(source: "test", change: "no imports") { $0.noWorkDaysFile = "" }
+    }
+
+    func d(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
+
+    func seed(before: Double, spent: Double) {
+        engine.record(.success(Reading(takenAt: d("2026-12-17T06:59:00Z"), usedDollars: before, limitDollars: 1250, source: "oauth")))
+        engine.record(.success(Reading(takenAt: d("2026-12-17T19:28:00Z"), usedDollars: before + spent, limitDollars: 1250, source: "oauth")))
+    }
+
+    func testAnOlderFallbackReadingNeverReplacesANewerOne() {
+        seed(before: 560, spent: 27)
+        let cached = Reading(takenAt: d("2026-12-16T22:00:00Z"), usedDollars: 500, limitDollars: 1250, source: "tokentracker")
+        engine.record(.success(cached))
+        XCTAssertEqual(engine.readingFile().reading?.usedDollars, 587)
+        XCTAssertEqual(engine.readingFile().reading?.source, "oauth")
+        let newer = Reading(takenAt: d("2026-12-17T19:29:00Z"), usedDollars: 590, limitDollars: 1250, source: "tokentracker")
+        engine.record(.success(newer))
+        XCTAssertEqual(engine.readingFile().reading?.source, "tokentracker")
+    }
+
+    func testRepaceAndUndoThroughTheEngine() throws {
+        seed(before: 450, spent: 10)
+        let now = d("2026-12-17T19:30:00Z")
+        let s0 = engine.status(now: now, write: false)
+        XCTAssertEqual(s0.display.headline, "$246 left today")
+        try engine.repace(source: "app", now: now)
+        XCTAssertTrue(engine.settingsStore.changes().last!.change.hasPrefix("re-paced 2026-12-17: +$19 a day ($54 to $73)"))
+        let s1 = engine.status(now: now, write: false)
+        XCTAssertEqual(s1.display.headline, "$63 left today")
+        XCTAssertEqual(s1.display.paceLines, ["of $73 today \u{00B7} on pace"])
+        XCTAssertEqual(s1.display.caption, "Workday 13 of 23 \u{00B7} re-paced Dec 17")
+        XCTAssertTrue(s1.display.captionUndo)
+        XCTAssertNil(s1.display.paceTimeLabel)
+        XCTAssertTrue(s1.line.hasPrefix("\u{1F7E3} Claude budget: $10 of $73 today \u{00B7} on pace"))
+        try engine.undoRepace(source: "app")
+        let s2 = engine.status(now: now, write: false)
+        XCTAssertEqual(s2.display.headline, "$246 left today")
+        XCTAssertEqual(s2.plan?.mode, .even)
+        XCTAssertThrowsError(try engine.undoRepace(source: "app"))
+    }
+
+    func testRepaceIsRefusedInAutoMode() throws {
+        seed(before: 599, spent: 10)
+        try engine.settingsStore.mutate(source: "test", change: "auto on") { $0.autoRepace = true }
+        XCTAssertThrowsError(try engine.repace(source: "app", now: d("2026-12-17T19:30:00Z")))
+    }
+
+    func testMonthResetBeforeTheFirstWorkday() throws {
+        try engine.settingsStore.mutate(source: "test", change: "days off") {
+            $0.daysOff.add("2027-01-01")
+            $0.daysOff.add("2027-01-18")
+        }
+        // Thu Dec 31, 7:30 PM Denver: the cap reset at 5 PM (midnight UTC).
+        engine.record(.success(Reading(takenAt: d("2027-01-01T02:28:00Z"), usedDollars: 0, limitDollars: 1250, source: "oauth")))
+        let s = engine.status(now: d("2027-01-01T02:30:00Z"), write: false)
+        XCTAssertEqual(s.state, "newMonth")
+        XCTAssertEqual(s.display.headline, "$66 on Mon Jan 4")
+        XCTAssertEqual(s.display.noteLines, ["New month started \u{00B7} next workday Mon Jan 4"])
+        XCTAssertEqual(s.display.caption, "19 workdays \u{00B7} first is Mon Jan 4 \u{00B7} height is each day\u{2019}s share")
+        XCTAssertEqual(s.display.todayLabel, "Next workday Mon Jan 4 \u{00B7} $0 of $66")
+        XCTAssertEqual(s.display.resets, "Jan 31 at 5 PM")
+        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: new month \u{00B7} $0 of $1,250 \u{00B7} next workday Mon Jan 4 ($66)")
+        XCTAssertNil(s.row)
+        XCTAssertEqual(s.menuText, "$66")
+    }
+
+    func testMonthResetFirstWorkday() throws {
+        try engine.settingsStore.mutate(source: "test", change: "days off") { $0.daysOff.add("2027-01-01"); $0.daysOff.add("2027-01-18") }
+        engine.record(.success(Reading(takenAt: d("2027-01-04T06:59:00Z"), usedDollars: 0, limitDollars: 1250, source: "oauth")))
+        engine.record(.success(Reading(takenAt: d("2027-01-04T16:14:00Z"), usedDollars: 9, limitDollars: 1250, source: "oauth")))
+        let s = engine.status(now: d("2027-01-04T16:15:00Z"), write: false)
+        XCTAssertEqual(s.display.headline, "$57 left today")
+        XCTAssertEqual(s.display.paceLines, ["of $66 today \u{00B7} on pace"])
+        XCTAssertEqual(s.display.caption, "Workday 1 of 19 \u{00B7} height is each day\u{2019}s spend")
+        XCTAssertEqual(s.display.todayLabel, "Today $9 of $66")
+        XCTAssertEqual(s.display.workdaysLeft, "18.9")
+        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: $9 of $66 today \u{00B7} on pace")
+    }
+
+    func testCapUsedUp() {
+        engine.record(.success(Reading(takenAt: d("2026-12-17T06:59:00Z"), usedDollars: 1179, limitDollars: 1250, source: "oauth")))
+        engine.record(.success(Reading(takenAt: d("2026-12-17T19:28:00Z"), usedDollars: 1290, limitDollars: 1250, source: "oauth")))
+        let s = engine.status(now: d("2026-12-17T19:30:00Z"), write: false)
+        XCTAssertEqual(s.state, "capUsedUp")
+        XCTAssertEqual(s.display.headline, "$0 left this month")
+        XCTAssertEqual(s.display.paceLines, ["$40 over the $1,250 cap \u{00B7} resets Dec 31 at 5 PM"])
+        XCTAssertEqual(s.display.todayLabel, "Today \u{00B7} cap used up")
+        XCTAssertEqual(s.line, "\u{1F534} Claude budget: monthly cap used up, $40 over \u{00B7} resets Dec 31 at 5 PM")
+        XCTAssertNil(s.row)
+    }
+
+    func testStaleNotice() {
+        engine.record(.success(Reading(takenAt: d("2026-12-17T20:12:00Z"), usedDollars: 700, limitDollars: 1250, source: "oauth")),
+                      now: d("2026-12-17T20:12:00Z"))
+        let s = engine.status(now: d("2026-12-17T23:15:00Z"), write: false)
+        XCTAssertTrue(s.stale)
+        XCTAssertEqual(s.display.notice, "Last reading 3 hr ago, at 1:12 PM.")
+    }
+
+    func testDataFolderMovesFromLunteThenDagtis() throws {
+        let fm = FileManager.default
+        let support = dir.appendingPathComponent("support")
+        try fm.createDirectory(at: support.appendingPathComponent("Dagtis"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: support.appendingPathComponent("Lunte"), withIntermediateDirectories: true)
+        try "{}".write(to: support.appendingPathComponent("Lunte/settings.json"), atomically: true, encoding: .utf8)
+        let root = support.appendingPathComponent("Takti")
+        XCTAssertEqual(Paths.migrate(support: support, to: root)?.lastPathComponent, "Lunte")
+        XCTAssertTrue(fm.fileExists(atPath: root.appendingPathComponent("settings.json").path))
+        XCTAssertFalse(fm.fileExists(atPath: support.appendingPathComponent("Lunte").path))
+        // Once the folder exists, nothing else moves.
+        XCTAssertNil(Paths.migrate(support: support, to: root))
+        XCTAssertTrue(fm.fileExists(atPath: support.appendingPathComponent("Dagtis").path))
+        // Dagtis moves when it is the only one.
+        let other = dir.appendingPathComponent("support2")
+        try fm.createDirectory(at: other.appendingPathComponent("Dagtis"), withIntermediateDirectories: true)
+        XCTAssertEqual(Paths.migrate(support: other, to: other.appendingPathComponent("Takti"))?.lastPathComponent, "Dagtis")
+    }
+
+    func testHolidayCalendarDaysAreDaysOff() {
+        engine.saveHolidayCache(HolidayCache(calendarID: "x", calendarTitle: "Holidays", days: ["2026-12-25": "Christmas"], at: Date()))
+        XCTAssertTrue(engine.calendar().daysOff.contains("2026-12-25"))
+        try? engine.settingsStore.mutate(source: "test", change: "none") { $0.holidayCalendarID = "none" }
+        XCTAssertFalse(engine.calendar().daysOff.contains("2026-12-25"))
+    }
+}

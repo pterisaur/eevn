@@ -1,0 +1,605 @@
+import AppKit
+import EventKit
+import TaktiCore
+import PaceCore
+import ServiceManagement
+import SwiftUI
+import UserNotifications
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published private(set) var status: Status
+    @Published private(set) var refreshing = false
+    @Published private(set) var menuImage: NSImage = NSImage()
+    @Published private(set) var menuAccessibility = ""
+    @Published var openAtLogin: Bool = SMAppService.mainApp.status == .enabled
+    /// What macOS last said about the login item; the popover points to System Settings
+    /// while it waits for approval.
+    @Published private(set) var loginItem: LoginItemState?
+    @Published private(set) var series: [DayPoint] = []
+    @Published private(set) var chart: ChartModel?
+    @Published private(set) var report: LocalReport?
+    @Published private(set) var loggedCost: LoggedCost?
+    @Published private(set) var settings = TaktiCore.Settings()
+    @Published private(set) var changes: [ChangeEntry] = []
+    @Published private(set) var calendars: [CalendarChoice] = []
+    @Published private(set) var calendarAccess = false
+    @Published var lastActionError: String?
+
+    struct CalendarChoice: Identifiable, Hashable {
+        let id: String
+        let title: String
+        let isHolidays: Bool
+        /// The account it comes from ("Exchange · work account", "iCloud").
+        var account: String = ""
+        var isBirthdays: Bool = false
+        /// The calendar's own color, for its days-off bars.
+        var color: NSColor? = nil
+    }
+
+    enum CalendarAccess { case unknown, granted, denied }
+    @Published private(set) var calendarAuth: CalendarAccess = .unknown
+    @Published private(set) var feeds: [CalendarFeed] = []
+    @Published private(set) var lastCalendarSync: Date?
+    @Published private(set) var syncingCalendars = false
+    /// Smoke runs and tests never touch the keychain: addresses stay in memory there.
+    lazy var feedStore = FeedStore(paths: engine.paths, secrets: smoke ? MemoryFeedSecrets() as FeedSecretStore : KeychainFeedSecrets())
+
+    let engine = Engine()
+    private let fetcher = UsageFetcher()
+    private let store = EKEventStore()
+    private var fetchTimer: Timer?
+    private var tickTimer: Timer?
+    private var scanTimer: Timer?
+    private var lastLocalScan: Date = .distantPast
+    private var observers: [NSObjectProtocol] = []
+
+    static let fetchInterval: TimeInterval = 5 * 60
+
+    /// TAKTI_SMOKE=1: a test launch that reads only the files under TAKTI_HOME,
+    /// with no keychain read, no network, no calendar access and no notification prompt.
+    let smoke = Env.all["TAKTI_SMOKE"] == "1"
+
+    init() {
+        DisplayFont.register()
+        status = engine.status(write: false)
+        recompute()
+        loadFixtureCalendars()
+        if !smoke {
+            carryOverFromHiljaa()
+            applyOpenAtLogin()
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            Task { await loadCalendars() }
+            Task { await syncFeedsForKeywords() }
+        }
+
+        let dnc = DistributedNotificationCenter.default()
+        observers.append(dnc.addObserver(forName: Signals.refresh, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.refresh() }
+        })
+        observers.append(dnc.addObserver(forName: Signals.settingsChanged, object: nil, queue: .main) { [weak self] _ in
+            // A change from the command line: re-read everything it may have touched.
+            Task { @MainActor in
+                guard let self else { return }
+                self.recompute()
+                self.applyOpenAtLogin()
+                await self.loadCalendars()
+                await self.syncFeedsForKeywords()
+            }
+        })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.refresh() }
+        })
+        observers.append(DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.renderMenu() }
+        })
+
+        fetchTimer = Timer.scheduledTimer(withTimeInterval: Self.fetchInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.refresh() }
+        }
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.recompute() }
+        }
+        if !smoke {
+            // The local log scan runs at launch and on its own 30-minute timer, without waiting
+            // for an account reading.
+            Task { await scanLocalIfNeeded(force: true) }
+            scanTimer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
+                Task { @MainActor in await self?.scanLocalIfNeeded(force: true) }
+            }
+        }
+        if smoke {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                let visible = NSApp.windows.filter(\.isVisible)
+                FileHandle.standardError.write(Data("visible windows: \(visible.count) \(visible.map { $0.className + ":" + $0.title })\n".utf8))
+            }
+        }
+        if smoke, GlyphSheet.runIfRequested() {
+            // Draws the menu bar mark sheet and quits.
+        } else if smoke, UICheck.runIfRequested(self) {
+            // The UI check drives the app and quits.
+        } else if smoke, Env.all["TAKTI_SNAPSHOT"] != nil {
+            Snapshot.runIfRequested(self)
+        } else {
+            Task { await refresh() }
+        }
+    }
+
+    func refresh() async {
+        guard !refreshing else { return }
+        if smoke {
+            recompute()
+            return
+        }
+        refreshing = true
+        defer { refreshing = false }
+        // A cached percentage is turned into dollars with the last known cap, else the setting.
+        let cap = status.reading?.limitDollars ?? engine.settingsStore.load().capFallbackDollars
+        let result = await fetcher.fetch(capFallbackDollars: cap)
+        engine.record(result, diagnostics: await fetcher.diagnostics)
+        recompute()
+        Task { await scanLocalIfNeeded() }
+        Task { await loadCalendars() }
+        Task { await syncFeeds() }
+    }
+
+    private var scanning = false
+
+    /// The local Claude Code scan (logged cost, chart backfill): Takti's own transcript scan,
+    /// CodexBar's CLI only when there are no transcripts; at most every 30 minutes.
+    func scanLocalIfNeeded(force: Bool = false) async {
+        guard !scanning, force || Date().timeIntervalSince(lastLocalScan) > 1800 else { return }
+        scanning = true
+        defer { scanning = false }
+        lastLocalScan = Date()
+        let window = engine.localScanWindow()
+        if let rep = await Task.detached(operation: { LocalReport.run(timeZone: window.timeZone, cycleStart: window.cycleStart) }).value {
+            engine.saveLocalReport(rep)
+            recompute()
+        }
+    }
+
+    func recompute() {
+        let now = Clock.now()
+        let st = engine.status(now: now)
+        status = st
+        settings = engine.settingsStore.load()
+        changes = engine.settingsStore.changes()
+        feeds = engine.feeds()
+        series = engine.series(now: now)
+        report = engine.localReport()
+        chart = st.plan.map { ChartModel.build(plan: $0, series: series) }
+        if let rep = report, let r = st.reading {
+            let cal = engine.calendar(now: now)
+            loggedCost = LoggedCost.build(report: rep, today: cal.clock(now).date,
+                                          cycleStart: cal.cycleFirstDate(resetsAt: r.resetsAt))
+        } else {
+            loggedCost = nil
+        }
+        renderMenu()
+        guard !smoke else { return }
+        checkAlerts(st)
+    }
+
+    func renderMenu() {
+        let dark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        menuImage = MenuBarImage.render(status)
+        menuAccessibility = MenuBarImage.accessibility(status)
+    }
+
+    func repace() {
+        do {
+            try engine.repace(source: "app")
+            lastActionError = nil
+        } catch {
+            lastActionError = String(describing: error)
+        }
+        recompute()
+    }
+
+    func undoRepace() {
+        do {
+            try engine.undoRepace(source: "app")
+            lastActionError = nil
+        } catch {
+            lastActionError = String(describing: error)
+        }
+        recompute()
+    }
+
+    /// Every settings change from the app goes through the logged store.
+    func change(_ desc: String, _ body: (inout TaktiCore.Settings) -> Void) {
+        do {
+            try engine.settingsStore.mutate(source: "app", change: desc) { body(&$0) }
+            lastActionError = nil
+        } catch {
+            lastActionError = String(describing: error)
+        }
+        recompute()
+    }
+
+    /// Turning auto re-pace on re-paces once, at once (Engine.setAutoRepace).
+    func setAutoRepace(_ on: Bool) {
+        do {
+            try engine.setAutoRepace(on, source: "app")
+            lastActionError = nil
+        } catch {
+            lastActionError = String(describing: error)
+        }
+        recompute()
+    }
+
+    func undo() {
+        do {
+            try engine.settingsStore.undo(source: "app")
+            lastActionError = nil
+        } catch {
+            lastActionError = String(describing: error)
+        }
+        recompute()
+        applyOpenAtLogin()
+        Task {
+            await loadCalendars()
+            await syncFeedsForKeywords()
+        }
+    }
+
+    /// The day-off words the feeds were last read with. A change (from the app, the
+    /// command line or an undo) re-reads every feed, since matches depend on the words.
+    private var feedKeywords: [String]?
+
+    func syncFeedsForKeywords() async {
+        let words = settings.dayOffKeywords
+        let changed = feedKeywords != nil && feedKeywords != words
+        feedKeywords = words
+        await syncFeeds(force: changed)
+    }
+
+    var undoable: ChangeEntry? { engine.settingsStore.undoable() }
+
+    func importICS(_ url: URL, match: String?) {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            lastActionError = "Could not read \(url.lastPathComponent)."
+            return
+        }
+        let days = url.pathExtension == "json" ? DaysOff.importFile(url) : ICSImport.days(from: text, matching: match)
+        guard !days.isEmpty else {
+            lastActionError = "No all-day events found in \(url.lastPathComponent)."
+            return
+        }
+        change("imported \(days.count) days off from \(url.lastPathComponent)") { s in days.forEach { s.daysOff.add($0) } }
+    }
+
+    // MARK: Calendars (EventKit) and calendars by URL
+
+    /// Reads the Mac's calendars: the chosen holidays calendar's all-day events into
+    /// holidays.json, and keyword events in the calendars read for days off into
+    /// calendar-days.json (last month through three months ahead). Read only.
+    func loadCalendars(ask: Bool = false) async {
+        guard !smoke else { return }
+        let status = EKEventStore.authorizationStatus(for: .event)
+        var granted = status == .fullAccess
+        if !granted, status == .notDetermined, ask {
+            granted = (try? await store.requestFullAccessToEvents()) ?? false
+        }
+        calendarAccess = granted
+        calendarAuth = granted ? .granted : (status == .notDetermined && !ask ? .unknown : .denied)
+        guard granted else { calendars = calendarAuth == .denied ? savedCalendars() : []; return }
+        let all = store.calendars(for: .event)
+        calendars = all.map {
+            CalendarChoice(id: $0.calendarIdentifier, title: $0.title, isHolidays: Self.isHolidays($0),
+                           account: Self.accountName($0), isBirthdays: $0.type == .birthday, color: $0.color)
+        }
+        .sorted { ($0.isHolidays ? 0 : 1, $0.title) < ($1.isHolidays ? 0 : 1, $1.title) }
+        saveCalendarList()
+        let choice = settings.holidayCalendarID
+        let cal: EKCalendar? = choice == "none" || (choice?.hasPrefix("feed:") ?? false) ? nil
+            : (choice.flatMap { id in all.first { $0.calendarIdentifier == id } } ?? all.first(where: Self.isHolidays))
+        let now = Date()
+        let start = Calendar.current.date(byAdding: .month, value: -1, to: now)!
+        let end = Calendar.current.date(byAdding: .month, value: 3, to: now)!
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = TimeZone.current
+        func each(_ e: EKEvent, _ body: (String) -> Void) {
+            var d = e.startDate!
+            while d < e.endDate {
+                body(f.string(from: d))
+                d = Calendar.current.date(byAdding: .day, value: 1, to: d)!
+            }
+        }
+        var days: [String: String] = [:]
+        if let cal {
+            for e in store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: [cal])) where e.isAllDay {
+                each(e) { days[$0] = e.title ?? "Holiday" }
+            }
+        }
+        let cache = HolidayCache(calendarID: cal?.calendarIdentifier, calendarTitle: cal?.title, days: days, at: now)
+        if cache.days != engine.holidayCache()?.days || cache.calendarID != engine.holidayCache()?.calendarID {
+            engine.saveHolidayCache(cache)
+        }
+
+        // Days off: all-day or multi-day events titled with a keyword.
+        let readIDs = Set(daysOffCalendarIDs)
+        let read = all.filter { readIDs.contains($0.calendarIdentifier) }
+        var off: [String: [String]] = [:]
+        if !read.isEmpty {
+            for e in store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: read)) {
+                let multiDay = e.endDate.timeIntervalSince(e.startDate) >= 20 * 3600
+                guard e.isAllDay || multiDay, Keywords.matches(e.title ?? "", settings.dayOffKeywords) else { continue }
+                let label = "\(e.title ?? "Day off") (\(e.calendar.title))"
+                each(e) { if !(off[$0]?.contains(label) ?? false) { off[$0, default: []].append(label) } }
+            }
+        }
+        let offCache = CalendarDaysCache(days: off, at: now)
+        if offCache.days != engine.calendarDaysCache()?.days { engine.saveCalendarDaysCache(offCache) }
+        lastCalendarSync = now
+        recompute()
+    }
+
+    /// The calendars read for days off: the saved choice, else every calendar except
+    /// holidays and birthdays.
+    var daysOffCalendarIDs: [String] {
+        settings.daysOffCalendarIDs ?? calendars.filter { !$0.isHolidays && !$0.isBirthdays }.map(\.id)
+    }
+
+    func setReadsDaysOff(_ id: String, _ on: Bool) {
+        var ids = daysOffCalendarIDs
+        ids.removeAll { $0 == id }
+        if on { ids.append(id) }
+        let title = calendars.first { $0.id == id }?.title ?? "calendar"
+        change(on ? "reads days off from \(title)" : "stopped reading days off from \(title)") { $0.daysOffCalendarIDs = ids }
+        Task { await loadCalendars() }
+    }
+
+    func grantCalendarAccess() {
+        Task { await loadCalendars(ask: true) }
+    }
+
+    func syncNow() {
+        Task {
+            syncingCalendars = true
+            await loadCalendars()
+            await syncFeeds(force: true)
+            syncingCalendars = false
+        }
+    }
+
+    static func accountName(_ c: EKCalendar) -> String {
+        guard let src = c.source else { return "" }
+        switch src.sourceType {
+        case .local: return "On this Mac"
+        case .exchange: return "Exchange \u{00B7} \(src.title)"
+        case .calDAV: return src.title == "iCloud" ? "iCloud" : "\(src.title)"
+        case .subscribed: return "Subscribed"
+        case .birthdays: return "Contacts"
+        default: return src.title
+        }
+    }
+
+    /// The Mac's built-in Holidays calendar (a subscribed calendar named for holidays).
+    static func isHolidays(_ c: EKCalendar) -> Bool {
+        c.type == .subscription && c.title.localizedCaseInsensitiveContains("holiday")
+    }
+
+    var holidayCalendarTitle: String? {
+        if let id = settings.holidayCalendarID, id.hasPrefix("feed:") {
+            return feeds.first { "feed:\($0.id)" == id }?.name
+        }
+        return engine.holidayCache()?.calendarTitle
+    }
+    var holidayNames: [String: String] { engine.holidayDays(settings: settings) }
+    var calendarDaysOff: [String: [String]] { engine.calendarDaysOff() }
+
+    func setHolidayCalendar(_ id: String?) {
+        let name = id == "none" ? "None" : (id?.hasPrefix("feed:") ?? false)
+            ? (feeds.first { "feed:\($0.id)" == id }?.name ?? "calendar by URL")
+            : (calendars.first { $0.id == id }?.title ?? "default")
+        change("public holidays calendar set to \(name)") { $0.holidayCalendarID = id }
+        Task { await loadCalendars() }
+    }
+
+    /// Adds a calendar by its iCal address. The address goes to the keychain only.
+    @discardableResult
+    func addFeed(name: String, address: String, role: CalendarFeed.Role) -> String? {
+        do {
+            let f = try feedStore.add(name: name, address: address, role: role)
+            change("calendar added by URL: \(f.name) (\(role == .holidays ? "public holidays" : "days off"))") {
+                if role == .holidays { $0.holidayCalendarID = "feed:\(f.id)" }
+            }
+            Task { await syncFeeds(only: f.id) }
+            return nil
+        } catch {
+            return Redact.addresses(String(describing: error))
+        }
+    }
+
+    func removeFeed(_ id: String) {
+        let name = feeds.first { $0.id == id }?.name ?? "calendar"
+        feedStore.remove(id)
+        change("calendar by URL removed: \(name)") {
+            if $0.holidayCalendarID == "feed:\(id)" { $0.holidayCalendarID = nil }
+        }
+        Task { await loadCalendars() }
+    }
+
+    func setFeedEnabled(_ id: String, _ on: Bool) {
+        feedStore.update(id) { $0.enabled = on }
+        let name = feeds.first { $0.id == id }?.name ?? "calendar"
+        change(on ? "reads days off from \(name)" : "stopped reading days off from \(name)") { _ in }
+    }
+
+    /// Fetches each calendar by URL every 6 hours (or now, when forced). Never in smoke runs.
+    func syncFeeds(force: Bool = false, only: String? = nil) async {
+        guard !smoke else { return }
+        let keywords = settings.dayOffKeywords
+        for f in engine.feeds() where (only == nil || f.id == only) && (force || only != nil || f.due(now: Date())) {
+            await FeedSync.sync(f, store: feedStore, keywords: keywords)
+        }
+        lastCalendarSync = Date()
+        recompute()
+    }
+
+    func setKeywords(_ words: [String], _ desc: String) {
+        change(desc) { $0.dayOffKeywords = words }
+        Task {
+            await loadCalendars()
+            await syncFeedsForKeywords()
+        }
+    }
+
+    /// Smoke runs with TAKTI_FIXTURE_CALENDARS=1 show demo calendars so the Days off
+    /// pane can be rendered without calendar access.
+    func loadFixtureCalendars(_ mode: String? = Env.all["TAKTI_FIXTURE_CALENDARS"]) {
+        guard smoke else { return }
+        calendars = []
+        switch mode {
+        case "1":
+            calendarAccess = true
+            calendarAuth = .granted
+            calendars = [
+                CalendarChoice(id: "fx-holidays", title: "Holidays", isHolidays: true, account: "Mac\u{2019}s built-in"),
+                CalendarChoice(id: "fx-work", title: "Work", isHolidays: false, account: "Exchange \u{00B7} work account"),
+                CalendarChoice(id: "fx-personal", title: "Personal", isHolidays: false, account: "iCloud"),
+                CalendarChoice(id: "fx-family", title: "Family", isHolidays: false, account: "Google \u{00B7} personal account"),
+                CalendarChoice(id: "fx-birthdays", title: "Birthdays", isHolidays: false, account: "iCloud", isBirthdays: true),
+            ]
+            lastCalendarSync = Clock.now().addingTimeInterval(-120)
+            saveCalendarList()
+        case "denied":
+            calendarAccess = false
+            calendarAuth = .denied
+            calendars = savedCalendars()
+            lastCalendarSync = Clock.now().addingTimeInterval(-3 * 3600)
+        default:
+            calendarAuth = .unknown
+        }
+    }
+
+    // MARK: Alerts
+
+    private func checkAlerts(_ st: Status) {
+        guard let p = st.plan else { return }
+        if p.autoRepace {
+            // Auto mode: when today goes over (that is also when it re-paces), and when the
+            // daily allowance drops below half the original plan.
+            if p.mode == .autoWentOver, engine.dueAlerts(st, thresholds: [1.0]).contains(1.0) { notifyOver(st) }
+            if settings.lowAllowanceAlert, p.share < p.originalShare / 2, engine.driftDue(st, workdays: nil) == false {
+                notifyLow(st)
+            }
+            return
+        }
+        if let top = engine.dueAlerts(st, thresholds: settings.alertThresholds).max() { notify(top, st) }
+        if engine.driftDue(st, workdays: settings.driftAlertWorkdays) { notifyDrift(st) }
+    }
+
+    private func post(_ id: String, _ title: String, _ body: String) {
+        let c = UNMutableNotificationContent()
+        c.title = title
+        c.body = body
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(Brand.bundleID).\(id)", content: c, trigger: nil))
+    }
+
+    private var lowAlertDay: String?
+
+    private func notifyLow(_ st: Status) {
+        guard let p = st.plan, lowAlertDay != p.today else { return }
+        lowAlertDay = p.today
+        post("low.\(p.today)", "Claude budget: daily allowance below half the plan",
+             "\(Money.whole(Rounded.whole(p.share))) a day now; the plan was \(Money.whole(Rounded.whole(p.originalShare))).")
+    }
+
+    private func notifyOver(_ st: Status) {
+        guard let p = st.plan, let t = Rounded.today(p) else { return }
+        post("over.\(p.today)", "Claude budget: today went over",
+             "\(Money.whole(t.spent)) of \(Money.whole(t.allowance)). Re-paced: \(Money.whole(Rounded.whole(p.futureShare))) a day from tomorrow.")
+    }
+
+    private func notifyDrift(_ st: Status) {
+        guard let p = st.plan else { return }
+        post("drift.\(p.today)", "Claude budget: \(Rounded.workdays(p.workdaysDelta)) workdays ahead of pace",
+             "Ahead-of-pace alert. Re-pace to spread what's left over the remaining workdays.")
+    }
+
+    private func notify(_ threshold: Double, _ st: Status) {
+        guard let p = st.plan, let t = Rounded.today(p) else { return }
+        if threshold >= 1 {
+            post("\(p.today).\(threshold)", "Claude budget: today's allowance is used up",
+                 "Spent \(Money.whole(t.spent)) of \(Money.whole(t.allowance)). More today comes off the end of the month.")
+        } else {
+            post("\(p.today).\(threshold)", "Claude budget: \(Int(threshold * 100))% of today used",
+                 "\(Money.whole(max(0, t.left))) left of \(Money.whole(t.allowance)) today.")
+        }
+    }
+
+    /// Saved as a setting (logged, undoable, settable from the command line), then applied.
+    func setOpenAtLogin(_ on: Bool) {
+        change(on ? "open at login turned on" : "open at login turned off") { $0.openAtLogin = on }
+        applyOpenAtLogin()
+    }
+
+    /// Once, after the data folder was copied from Hiljaa's: copies the feed addresses to
+    /// Takti's keychain items (macOS may ask once per item, since Hiljaa saved them), and turns
+    /// open at login on when Hiljaa was opening at login. Takti can't remove Hiljaa's own
+    /// login item; that stays in System Settings > General > Login Items until removed there.
+    func carryOverFromHiljaa() {
+        let paths = engine.paths
+        FormerFeeds.copy(paths: paths, from: KeychainFeedSecrets(service: KeychainFeedSecrets.formerService), to: KeychainFeedSecrets())
+        guard var m = JSON.read(RenameMarker.self, from: paths.migrated), m.loginItemCheckedAt == nil else { return }
+        if JSON.read(LoginItemState.self, from: paths.loginItem)?.status == LoginItemState.enabled, settings.openAtLogin == nil {
+            change("open at login carried over from \(Brand.formerName)") { $0.openAtLogin = true }
+        }
+        m.loginItemCheckedAt = Date()
+        try? JSON.write(m, to: paths.migrated)
+    }
+
+    /// Makes the login item match the setting. Only the app can register itself.
+    func applyOpenAtLogin() {
+        guard !smoke else { return }
+        defer { reportLoginItem() }
+        guard let want = settings.openAtLogin else { return }
+        let isOn = SMAppService.mainApp.status == .enabled
+        if want != isOn {
+            do {
+                if want { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                lastActionError = "Couldn't change open at login: \(error.localizedDescription)"
+            }
+        }
+        openAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    /// Writes macOS's login item status to login-item.json for the command line.
+    func reportLoginItem() {
+        let s: String
+        switch SMAppService.mainApp.status {
+        case .enabled: s = LoginItemState.enabled
+        case .requiresApproval: s = LoginItemState.requiresApproval
+        case .notRegistered: s = LoginItemState.notRegistered
+        case .notFound: s = LoginItemState.notFound
+        @unknown default: s = "unknown"
+        }
+        let state = LoginItemState(status: s, at: Date())
+        loginItem = state
+        engine.saveLoginItem(state)
+    }
+
+    /// calendars.json: names and ids of the calendars the app sees, so the command line
+    /// can take calendar names.
+    /// With access turned off, the calendars last seen, so their choices stay visible
+    /// next to the days found at the last sync.
+    func savedCalendars() -> [CalendarChoice] {
+        (engine.calendarList()?.calendars ?? []).map {
+            CalendarChoice(id: $0.id, title: $0.title, isHolidays: $0.isHolidays, account: $0.account, isBirthdays: $0.isBirthdays)
+        }
+    }
+
+    func saveCalendarList() {
+        let list = CalendarList(calendars: calendars.map {
+            CalendarInfo(id: $0.id, title: $0.title, account: $0.account, isHolidays: $0.isHolidays, isBirthdays: $0.isBirthdays)
+        }, at: Clock.now())
+        if list.calendars != engine.calendarList()?.calendars { engine.saveCalendarList(list) }
+    }
+}

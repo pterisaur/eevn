@@ -1,0 +1,11 @@
+{
+  "name": "takti",
+  "owner": { "name": "pterisaur" },
+  "plugins": [
+    {
+      "name": "takti",
+      "source": "./plugin",
+      "description": "Workday pacing for the Claude Enterprise monthly cap: pace lines and /pace"
+    }
+  ]
+}

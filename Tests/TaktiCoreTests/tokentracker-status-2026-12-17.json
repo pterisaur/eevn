@@ -1,0 +1,15 @@
+{
+  "updatedAt": "2026-12-17T19:00:00.000Z",
+  "tools": {
+    "claude": {
+      "provider": "claude",
+      "source": "snapshot",
+      "tracked": true,
+      "monthlyCap": true,
+      "sessionUsedPercent": 42,
+      "sessionResetsAt": "2027-01-01T07:00:00Z",
+      "updatedAt": "2026-12-17T18:45:00.000Z"
+    },
+    "codex": { "provider": "codex", "source": "provider", "sessionUsedPercent": 10 }
+  }
+}

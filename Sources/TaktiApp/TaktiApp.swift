@@ -1,0 +1,138 @@
+import TaktiCore
+import PaceCore
+import SwiftUI
+
+@main
+struct TaktiApp: App {
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        MenuBarExtra {
+            PopoverView(model: model)
+        } label: {
+            // The mark is a template image and the amount is the status item's own title, so the
+            // system colors both alike on light, dark and wallpaper-tinted menu bars. No pace color
+            // here; pace color lives in the popover. The 4 pt gap is part of the image: status
+            // items ignore HStack spacing.
+            HStack(spacing: 0) {
+                Image(nsImage: model.menuImage).renderingMode(.template)
+                Text(model.status.menuText).monospacedDigit()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(model.menuAccessibility)
+        }
+        .menuBarExtraStyle(.window)
+
+        Window(Brand.name, id: "details") {
+            DetailsWindow(model: model)
+        }
+        .defaultSize(width: 1130, height: 700)
+    }
+}
+
+/// The menu bar item's icon: a small calm mark drawn as a template image, so macOS gives it
+/// the same adaptive color as the amount beside it (no pace tint in the menu bar), then a 4 pt
+/// gap before the amount. Before the first reading the mark is drawn at half strength. When
+/// the monthly cap is used up, a small crossed-out circle (SF Symbol "circle.slash"), also a
+/// template, with the same gap.
+enum MenuBarImage {
+    /// The candidate marks (none of them fire: the flame went with the old name).
+    enum Glyph: CaseIterable {
+        /// Three bars of rising height.
+        case bars
+        /// A pace gauge: a half arc with a needle.
+        case gauge
+        /// A soft dot inside a ring.
+        case ringDot
+        /// A half-filled circle, like a quiet moon phase.
+        case halfMoon
+
+        var name: String {
+            switch self {
+            case .bars: return "Bars"
+            case .gauge: return "Gauge"
+            case .ringDot: return "Dot in ring"
+            case .halfMoon: return "Half moon"
+            }
+        }
+    }
+
+    /// The one switch: which mark the menu bar shows.
+    static let glyph: Glyph = .bars
+
+    static let gap: CGFloat = 4
+    static let size = NSSize(width: 11, height: 16)
+
+    /// The mark in an 11 x 16 pt box with the gap after it. As a template (the menu bar) the
+    /// tint only sets the alpha; the glyph sheet passes a real color to compare options.
+    static func image(_ g: Glyph, tint: NSColor, template: Bool = false) -> NSImage {
+        let img = NSImage(size: NSSize(width: size.width + gap, height: size.height), flipped: true) { _ in
+            tint.setFill()
+            tint.setStroke()
+            switch g {
+            case .bars:
+                // 2.6 pt bars, 1.6 pt apart, 5, 8 and 11 pt tall on a shared baseline.
+                for (i, h) in [5.0, 8.0, 11.0].enumerated() {
+                    let r = NSRect(x: 0.5 + Double(i) * 4.2, y: 13.5 - h, width: 2.6, height: h)
+                    NSBezierPath(roundedRect: r, xRadius: 0.8, yRadius: 0.8).fill()
+                }
+            case .gauge:
+                let c = NSPoint(x: 5.5, y: 11)
+                let arc = NSBezierPath()
+                arc.appendArc(withCenter: c, radius: 4.8, startAngle: 180, endAngle: 360, clockwise: false)
+                arc.lineWidth = 1.5
+                arc.lineCapStyle = .round
+                arc.stroke()
+                let a = -50.0 * Double.pi / 180
+                let needle = NSBezierPath()
+                needle.move(to: c)
+                needle.line(to: NSPoint(x: c.x + 4.0 * cos(a), y: c.y + 4.0 * sin(a)))
+                needle.lineWidth = 1.5
+                needle.lineCapStyle = .round
+                needle.stroke()
+                NSBezierPath(ovalIn: NSRect(x: c.x - 1.3, y: c.y - 1.3, width: 2.6, height: 2.6)).fill()
+            case .ringDot:
+                let ring = NSBezierPath(ovalIn: NSRect(x: 0.75, y: 3.25, width: 9.5, height: 9.5))
+                ring.lineWidth = 1.4
+                ring.stroke()
+                NSBezierPath(ovalIn: NSRect(x: 3.25, y: 5.75, width: 4.5, height: 4.5)).fill()
+            case .halfMoon:
+                let r = NSRect(x: 0.75, y: 3.25, width: 9.5, height: 9.5)
+                let ring = NSBezierPath(ovalIn: r)
+                ring.lineWidth = 1.4
+                ring.stroke()
+                let half = NSBezierPath()
+                half.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY), radius: r.width / 2, startAngle: 90, endAngle: 270, clockwise: false)
+                half.close()
+                half.fill()
+            }
+            return true
+        }
+        img.isTemplate = template
+        return img
+    }
+
+    /// The crossed-out circle for a used-up cap, as a template with the 4 pt gap.
+    static func capUsedImage() -> NSImage {
+        let mark = NSImage(systemSymbolName: "circle.slash", accessibilityDescription: "cap used up")?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold)) ?? NSImage(size: NSSize(width: 11, height: 11))
+        let img = NSImage(size: NSSize(width: mark.size.width + gap, height: size.height), flipped: false) { _ in
+            mark.draw(in: NSRect(x: 0, y: (size.height - mark.size.height) / 2, width: mark.size.width, height: mark.size.height))
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }
+
+    /// The menu bar mark: always a template image, never pace-tinted.
+    static func render(_ st: Status) -> NSImage {
+        if st.plan?.capUsedUp == true { return capUsedImage() }
+        return image(glyph, tint: NSColor.black.withAlphaComponent(st.reading == nil ? 0.5 : 1), template: true)
+    }
+
+    static func accessibility(_ st: Status) -> String {
+        if st.plan?.capUsedUp == true { return "Claude budget: monthly cap used up" }
+        guard st.reading != nil else { return "Claude budget: no reading yet" }
+        return "Claude budget: \(st.menuText) \(st.today?.isWorkday == true ? "left today" : ""), \(st.display.paceLines.first ?? "")"
+    }
+}

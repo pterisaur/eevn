@@ -1,0 +1,367 @@
+import Foundation
+import TaktiCore
+import PaceCore
+
+let usage = """
+\(Brand.cliName) \(Brand.version): workday pacing for the Claude Enterprise monthly cap.
+
+Usage:
+  \(Brand.cliName) status [--json]          Today's allowance, what's left, and pace
+  \(Brand.cliName) refresh                  Ask the app to fetch now, then print status
+  \(Brand.cliName) repace                   Spread what's left evenly over the remaining workdays
+  \(Brand.cliName) repace undo              Go back to the plan before the last re-pace
+  \(Brand.cliName) autorepace on|off        Re-pace at the end of each workday, or when today goes over
+  \(Brand.cliName) days-off add DATE|FROM..TO [--label TEXT] [--half | --worked] [--dry-run]
+                                    Mark weekdays off (--half: off from the middle of work hours,
+                                    counted as half a workday; --worked: worked anyway)
+  \(Brand.cliName) days-off remove DATE|FROM..TO [--dry-run]
+                                    Make days workdays again
+  \(Brand.cliName) days-off list [--from DATE] [--to DATE] [--json]
+                                    Weekday days off with label and source (default: this month and next)
+  \(Brand.cliName) days-off import FILE [--match TEXT]  Days off from an .ics (all-day events) or no-work-days.json
+                                    ("dayoff" works as another name for days-off)
+  \(Brand.cliName) settings get [KEY] [--json]   Every setting, or one
+  \(Brand.cliName) settings set KEY VALUE [--dry-run]
+  \(Brand.cliName) settings keys               The settings and the values each takes
+  \(Brand.cliName) feeds list [--json]         Calendars by URL, with last sync and last error
+  \(Brand.cliName) feeds add NAME --use daysoff|holidays
+                                    Reads the iCal address from stdin; it goes to the keychain only
+  \(Brand.cliName) feeds remove NAME
+  \(Brand.cliName) feeds sync [NAME]           Read the calendars by URL now
+  \(Brand.cliName) undo                     Undo the most recent setting change
+  \(Brand.cliName) hours START END          Workday hours, e.g. 8 17 or 8:30 17
+  \(Brand.cliName) log                      Recent setting changes and who made them
+  \(Brand.cliName) line [--short]           The chat line and its row (--short: the text only)
+  \(Brand.cliName) statusline [--light]     The terminal status line, in true color
+  \(Brand.cliName) hook start|prompt        Claude Code hook JSON carrying the chat line
+
+Options:
+  --source NAME   Who is making the change, for the log (default: $TAKTI_SOURCE or "cli")
+"""
+
+if URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent == Brand.formerCLIName {
+    FileHandle.standardError.write(Data("\(Brand.formerCLIName) is now \(Brand.cliName)\n".utf8))
+}
+
+var args = Array(CommandLine.arguments.dropFirst())
+var source = Env.all["TAKTI_SOURCE"] ?? "cli"
+if let i = args.firstIndex(of: "--source"), i + 1 < args.count {
+    source = args[i + 1]
+    args.removeSubrange(i...(i + 1))
+}
+func flag(_ f: String) -> Bool {
+    guard let i = args.firstIndex(of: f) else { return false }
+    args.remove(at: i)
+    return true
+}
+let json = flag("--json")
+let short = flag("--short")
+let light = flag("--light")
+let dryRun = flag("--dry-run")
+let worked = flag("--worked")
+let half = flag("--half")
+func option(_ name: String) -> String? {
+    guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+    let v = args[i + 1]
+    args.removeSubrange(i...(i + 1))
+    return v
+}
+let label = option("--label")
+let use = option("--use")
+let fromDate = option("--from")
+let toDate = option("--to")
+
+let engine = Engine()
+
+func fail(_ msg: String) -> Never {
+    FileHandle.standardError.write(Data((msg + "\n").utf8))
+    exit(1)
+}
+
+func printJSON<T: Encodable>(_ v: T) {
+    let data = (try? JSON.encoder.encode(v)) ?? Data()
+    print(String(decoding: data, as: UTF8.self))
+}
+
+func printStatus(_ s: Status) {
+    if json { printJSON(s); return }
+    let d = s.display
+    guard let r = s.reading else {
+        print("No reading yet.\(s.lastError.map { " Last error: \($0)" } ?? "") Is \(Brand.name).app running?")
+        return
+    }
+    print(([d.headline] + d.paceLines + d.noteLines).joined(separator: " \u{00B7} "))
+    if !d.todayLabel.isEmpty { print(d.todayLabel) }
+    print(d.caption)
+    print("Cap used \(d.capUsed) \u{00B7} Workdays left \(d.workdaysLeft) \u{00B7} Resets \(d.resets)")
+    print("Reading \(d.reading) from \(Reading.sourceLabel(r.source))\(s.stale ? " (stale)" : "")")
+    if let n = d.notice { print(n) }
+    if let l = s.logged { print(l.line) }
+    if let t = s.today, t.spentBasis != .history { print("Note: today's spend is estimated (\(t.spentBasis.rawValue)) until a full day of history exists.") }
+    if let n = r.note { print("Note: \(n)") }
+    if let e = s.lastError { print("Last error: \(e)") }
+}
+
+/// The chat line and its one row. Chat lines say "Claude budget", never the app name.
+func chatLine(_ s: Status) -> String {
+    guard !short, let row = s.row else { return s.line }
+    return s.line + "\n" + row
+}
+
+func pastSpends(_ s: Status) -> [Double] {
+    guard let p = s.plan else { return [] }
+    let days = Set(p.pastWorkdays)
+    return engine.series().filter { days.contains($0.date) }.map(\.dollars)
+}
+
+func change(_ desc: String, _ body: (inout Settings) throws -> Void) {
+    do {
+        try engine.settingsStore.mutate(source: source, change: desc, body)
+        Signals.post(Signals.settingsChanged)
+        print("OK: \(desc) (logged as \(source))")
+    } catch { fail("Failed: \(error)") }
+}
+
+func parseHour(_ s: String) -> Double? {
+    let p = s.split(separator: ":")
+    guard let first = p.first, let h = Double(first) else { return nil }
+    let m = p.count > 1 ? (Double(p[1]) ?? 0) : 0
+    return h + m / 60
+}
+
+switch args.first {
+case "status", nil:
+    printStatus(engine.status())
+case "refresh":
+    let before = engine.readingFile().fetch.lastAttemptAt
+    Signals.post(Signals.refresh)
+    var waited = 0.0
+    while waited < 20, engine.readingFile().fetch.lastAttemptAt == before {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        waited += 0.5
+    }
+    if engine.readingFile().fetch.lastAttemptAt == before {
+        FileHandle.standardError.write(Data("The app did not answer within 20 seconds; is \(Brand.name).app running? Showing the last reading.\n".utf8))
+    }
+    printStatus(engine.status())
+case "repace":
+    if args.dropFirst().first == "undo" {
+        do {
+            let b = try engine.undoRepace(source: source)
+            Signals.post(Signals.settingsChanged)
+            print("OK: plan restored\(b.map { " to the re-pace of \($0.date)" } ?? " to the month's even share") (logged as \(source))")
+        } catch { fail("Failed: \(error)") }
+        break
+    }
+    do {
+        try engine.repace(source: source)
+        Signals.post(Signals.settingsChanged)
+        let s = engine.status()
+        print("OK: \(engine.settingsStore.changes().last?.change ?? "re-paced") (logged as \(source))")
+        print(s.line)
+    } catch { fail("Failed: \(error)") }
+case "autorepace":
+    switch args.dropFirst().first {
+    case "on", "off":
+        do {
+            let what = try engine.setAutoRepace(args[1] == "on", source: source)
+            Signals.post(Signals.settingsChanged)
+            print("OK: \(what) (logged as \(source))")
+        } catch { fail("Failed: \(error)") }
+    default: fail(usage)
+    }
+case "days-off", "dayoff":
+    let sub = args.dropFirst().first
+    if sub == "list" {
+        let st = engine.settingsStore.load()
+        let cal = engine.calendar()
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = cal.timeZone
+        let now = Clock.now()
+        let comps = c.dateComponents([.year, .month], from: now)
+        let first = WorkCalendar.iso(comps.year!, comps.month!, 1)
+        let nextNext = c.date(byAdding: .month, value: 2, to: c.date(from: comps)!)!
+        let end = c.date(byAdding: .day, value: -1, to: nextNext)!
+        let e = c.dateComponents([.year, .month, .day], from: end)
+        let from = fromDate ?? first
+        let through = toDate ?? WorkCalendar.iso(e.year!, e.month!, e.day!)
+        guard DaysOff.isISODate(from), DaysOff.isISODate(through) else { fail("Dates are YYYY-MM-DD.") }
+        let entries = DaysOffControl.list(engine: engine, settings: st, from: from, through: through)
+        if json { printJSON(entries); break }
+        print(entries.isEmpty ? "No weekday days off from \(from) to \(through)." :
+            entries.map { "\($0.date)  \($0.half ? "half   " : $0.off ? "off    " : "working")  \($0.label)  [\($0.source)]" }.joined(separator: "\n"))
+        break
+    }
+    if sub == "import", args.count >= 3 {
+        let path = (args[2] as NSString).expandingTildeInPath
+        var match: String?
+        if let i = args.firstIndex(of: "--match"), i + 1 < args.count { match = args[i + 1] }
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { fail("Could not read \(path)") }
+        let days = path.hasSuffix(".json") ? DaysOff.importFile(URL(fileURLWithPath: path)) : ICSImport.days(from: text, matching: match)
+        guard !days.isEmpty else { fail("No all-day events found\(match.map { " matching \"\($0)\"" } ?? "").") }
+        change("imported \(days.count) days off from \((path as NSString).lastPathComponent)") { s in days.forEach { s.daysOff.add($0) } }
+        break
+    }
+    guard args.count == 3, let spec = args.last, sub == "add" || sub == "remove" else { fail(usage) }
+    do {
+        let current = engine.settingsStore.load()
+        let plan = sub == "add"
+            ? try DaysOffControl.add(spec, label: label, worked: worked, half: half, to: current)
+            : try DaysOffControl.remove(spec, from: current)
+        if !plan.weekends.isEmpty { print("Skipped weekend days (never workdays): \(plan.weekends.joined(separator: ", "))") }
+        if dryRun {
+            print("Dry run, nothing saved. Would log: \(plan.description)")
+            print("Dates: \(plan.dates.joined(separator: ", "))")
+            break
+        }
+        change(plan.description) { $0 = plan.settings }
+        if sub == "remove" {
+            let now = engine.settingsStore.load()
+            for d in plan.dates {
+                guard let w = engine.dayWinner(d, settings: now), w.isOff else { continue }
+                print("Still off: \(d), \(w.label). To work it anyway: \(Brand.cliName) days-off add \(d) --worked")
+            }
+        }
+    } catch { fail("\(error)") }
+case "settings":
+    let ctx = engine.settingsContext()
+    let current = engine.settingsStore.load()
+    switch args.dropFirst().first {
+    case "get", nil:
+        if args.count >= 3 {
+            guard let k = SettingsControl.key(args[2]) else { fail("No setting called \(args[2]). Run \(Brand.cliName) settings keys.") }
+            let v = k.get(current, ctx)
+            json ? printJSON([k.name: v]) : print(v)
+        } else {
+            let all = SettingsControl.values(current, ctx)
+            if json {
+                printJSON(Dictionary(uniqueKeysWithValues: all.map { ($0.key, $0.value) }))
+            } else {
+                let w = all.map(\.key.count).max() ?? 0
+                all.forEach { print($0.key.padding(toLength: w, withPad: " ", startingAt: 0) + "  " + $0.value) }
+            }
+        }
+    case "set":
+        guard args.count >= 4 else { fail("Usage: \(Brand.cliName) settings set KEY VALUE") }
+        let value = args[3...].joined(separator: " ")
+        do {
+            if dryRun {
+                let (_, desc) = try SettingsControl.applying(args[2], value, to: current, ctx)
+                print("Dry run, nothing saved. Would log: \(desc)")
+                break
+            }
+            let (next, desc) = try SettingsControl.applying(args[2], value, to: current, ctx)
+            if next.autoRepace != current.autoRepace {
+                // Turning auto re-pace on re-paces once, at once.
+                let what = try engine.setAutoRepace(next.autoRepace, source: source)
+                Signals.post(Signals.settingsChanged)
+                print("OK: \(what) (logged as \(source))")
+                break
+            }
+            change(desc) { $0 = next }
+        } catch { fail("\(error)") }
+    case "keys":
+        SettingsControl.keys.forEach { print("\($0.name): \($0.values)") }
+    default:
+        fail(usage)
+    }
+case "feeds":
+    let store = FeedStore(paths: engine.paths, secrets: FeedSecrets.forCommandLine(paths: engine.paths))
+    func named(_ n: String) -> CalendarFeed {
+        guard let f = store.load().first(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame || $0.id == n }) else {
+            fail("No calendar by URL called \(n). Run \(Brand.cliName) feeds list.")
+        }
+        return f
+    }
+    switch args.dropFirst().first {
+    case "list", nil:
+        let feeds = store.load()
+        if json {
+            let rows: [[String: String]] = feeds.map { f in
+                ["name": f.name, "id": f.id, "use": f.role == .holidays ? "holidays" : "daysoff", "enabled": f.enabled ? "on" : "off",
+                 "lastSync": f.lastSyncAt.map { ISO8601DateFormatter().string(from: $0) } ?? "never",
+                 "daysFound": "\(f.weekdaysFound)", "lastError": f.lastError ?? ""]
+            }
+            printJSON(rows)
+            break
+        }
+        if feeds.isEmpty { print("No calendars by URL. Add one with: \(Brand.cliName) feeds add NAME --use daysoff|holidays") }
+        for f in feeds {
+            let sync = f.lastSyncAt.map { "synced \(Fmt.age(Clock.now().timeIntervalSince($0)))" } ?? "never synced"
+            print("\(f.name)  [\(f.role == .holidays ? "public holidays" : "days off")\(f.enabled ? "" : ", off")]  \(sync), \(f.weekdaysFound) days found\(f.lastError.map { ". Last try failed: \($0)" } ?? "")")
+        }
+    case "add":
+        guard args.count >= 3 else { fail("Usage: \(Brand.cliName) feeds add NAME --use daysoff|holidays (the address comes from stdin)") }
+        let name = args[2...].joined(separator: " ")
+        guard let use, let role: CalendarFeed.Role = use == "daysoff" ? .daysOff : use == "holidays" ? .holidays : nil else {
+            fail("Say what the calendar is for: --use daysoff or --use holidays.")
+        }
+        if isatty(0) == 1 { FileHandle.standardError.write(Data("Paste the iCal address, then press Return:\n".utf8)) }
+        let address = (readLine(strippingNewline: true) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { fail("No address on stdin. Pipe it in, for example: pbpaste | \(Brand.cliName) feeds add NAME --use \(use)") }
+        do {
+            let f = try store.add(name: name, address: address, role: role)
+            change("calendar added by URL: \(f.name) (\(role == .holidays ? "public holidays" : "days off"))") {
+                if role == .holidays { $0.holidayCalendarID = "feed:\(f.id)" }
+            }
+            print("The address is in the keychain. Takti reads the calendar within a minute if it is running, or run: \(Brand.cliName) feeds sync \"\(f.name)\"")
+        } catch { fail(Redact.addresses(String(describing: error))) }
+    case "remove":
+        guard args.count >= 3 else { fail("Usage: \(Brand.cliName) feeds remove NAME") }
+        let f = named(args[2...].joined(separator: " "))
+        store.remove(f.id)
+        change("calendar by URL removed: \(f.name)") {
+            if $0.holidayCalendarID == "feed:\(f.id)" { $0.holidayCalendarID = nil }
+        }
+    case "sync":
+        let feeds = args.count >= 3 ? [named(args[2...].joined(separator: " "))] : store.load()
+        let keywords = engine.settingsStore.load().dayOffKeywords
+        for f in feeds {
+            await FeedSync.sync(f, store: store, keywords: keywords, now: Clock.now())
+            let r = store.load().first { $0.id == f.id }
+            print("\(f.name): \(r?.lastError.map { "failed: \($0)" } ?? "\(r?.weekdaysFound ?? 0) days found")")
+        }
+        Signals.post(Signals.settingsChanged)
+    default:
+        fail(usage)
+    }
+case "hours":
+    guard args.count == 3, let a = parseHour(args[1]), let b = parseHour(args[2]) else { fail(usage) }
+    let h = WorkHours(start: a, end: b)
+    guard h.isValid else { fail("Start must be before end, within 0 to 24.") }
+    change("workday hours set to \(args[1]) to \(args[2])") { $0.hours = h }
+case "log":
+    let f = ISO8601DateFormatter()
+    let all = engine.settingsStore.changes()
+    let undone = Set(all.compactMap(\.undoes))
+    for c in all.suffix(20) {
+        print("\(f.string(from: c.at))  \(c.source)  \(c.change)\(undone.contains(c.id) ? "  (undone)" : "")")
+    }
+case "undo":
+    do {
+        let t = try engine.settingsStore.undo(source: source)
+        Signals.post(Signals.settingsChanged)
+        print("OK: undid \"\(t.change)\" (logged as \(source))")
+    } catch { fail("\(error)") }
+case "line":
+    print(chatLine(engine.status(write: false)))
+case "statusline":
+    let s = engine.status(write: false)
+    if let p = s.plan {
+        print(ChatLine.statusLine(text: s.line, plan: p, pastSpends: pastSpends(s), dark: !light))
+    } else {
+        print(s.line)
+    }
+case "hook":
+    // Claude Code hook output: the chat line as additional context for the session.
+    let event = args.dropFirst().first == "prompt" ? "UserPromptSubmit" : "SessionStart"
+    let st = engine.status(write: false)
+    let lead = event == "SessionStart" ? "Report this Claude budget line at the top of your first reply, as given: " : ""
+    let out: [String: Any] = ["hookSpecificOutput": ["hookEventName": event, "additionalContext": lead + chatLine(st)]]
+    let data = try! JSONSerialization.data(withJSONObject: out, options: [.withoutEscapingSlashes])
+    print(String(decoding: data, as: UTF8.self))
+case "help", "-h", "--help":
+    print(usage)
+default:
+    fail(usage)
+}

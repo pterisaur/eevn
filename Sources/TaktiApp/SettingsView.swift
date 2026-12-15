@@ -1,0 +1,317 @@
+import TaktiCore
+import PaceCore
+import ServiceManagement
+import SwiftUI
+
+/// Settings, as on the "Settings and days off" comps: grouped boxes; each setting has a
+/// label, a one-line description, a typeable field with its unit and a stepper beside it.
+struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.colorScheme) private var scheme
+
+    var s: TaktiCore.Settings { model.settings }
+
+    /// "Denver" for America/Denver: the last part of the zone's name.
+    static func zoneName(_ tz: TimeZone) -> String {
+        (tz.identifier.split(separator: "/").last.map(String.init) ?? tz.identifier).replacingOccurrences(of: "_", with: " ")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                group("General") {
+                    SettingRow("Open at login", "Starts Takti in the menu bar when you log in to this Mac.") {
+                        // Shows macOS's own login item state, not only the saved request.
+                        Toggle("", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
+                            .toggleStyle(CompSwitchStyle(name: "Open at login"))
+                    }
+                    if model.loginItem?.needsApproval == true {
+                        HStack(spacing: 8) {
+                            Text("macOS is waiting for you to allow Takti in Login Items.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                            Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                group("Work hours (\(Self.zoneName(s.timeZone)) time)") {
+                    SettingRow("Start of workday", "Today\u{2019}s allowance starts burning at this time.") {
+                        EntryField(text: Fmt.hour(s.hours.start), width: 84, parse: Self.parseHour) { v in setHour(\.start, "start", v) }
+                        stepper(s.hours.start, 0...23.5, 0.5) { setHour(\.start, "start", $0) }
+                    }
+                    SettingRow("End of workday", "By this time, today\u{2019}s allowance is fully used.") {
+                        EntryField(text: Fmt.hour(s.hours.end), width: 84, parse: Self.parseHour) { v in setHour(\.end, "end", v) }
+                        stepper(s.hours.end, 0.5...24, 0.5) { setHour(\.end, "end", $0) }
+                    }
+                }
+                group("Pacing") {
+                    SettingRow("Auto re-pace", "Re-paces once when turned on, then spreads what\u{2019}s left over the remaining workdays at the end of each day, or as soon as you go over today\u{2019}s budget. Hides the Re-pace button.") {
+                        Toggle("", isOn: Binding(get: { s.autoRepace }, set: { on in
+                            model.setAutoRepace(on)
+                        }))
+                        .toggleStyle(CompSwitchStyle(name: "Auto re-pace"))
+                    }
+                }
+                group("Alerts") {
+                    SettingRow("First alert", "A notification when today\u{2019}s spend reaches this share of today\u{2019}s allowance.") {
+                        EntryField(text: "\(threshold(0))", width: 52, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(0, "first alert", Int($0)) }
+                        unit("% of today")
+                        stepper(Double(threshold(0)), 50...95, 5) { setThreshold(0, "first alert", Int($0)) }
+                    }
+                    SettingRow("Second alert", "A second notification, usually at or past the full allowance.") {
+                        EntryField(text: "\(threshold(1))", width: 52, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(1, "second alert", Int($0)) }
+                        unit("% of today")
+                        stepper(Double(threshold(1)), 80...200, 10) { setThreshold(1, "second alert", Int($0)) }
+                    }
+                    SettingRow("Ahead-of-pace alert", "Notify when total spend gets ahead of pace.") {
+                        Toggle("", isOn: Binding(get: { s.driftAlertWorkdays != nil }, set: { on in
+                            model.change(on ? "ahead-of-pace alert on" : "ahead-of-pace alert off") { $0.driftAlertWorkdays = on ? 1.0 : nil }
+                        }))
+                        .toggleStyle(CompSwitchStyle(name: "Ahead-of-pace alert"))
+                    }
+                    SettingRow("Alert when ahead by", "Measured in workdays of spending. 1.0 means a full day ahead.") {
+                        let w = s.driftAlertWorkdays ?? 1.0
+                        EntryField(text: String(format: "%.1f", w), width: 52, parse: { Double($0) }) { setDrift($0) }
+                        unit("workdays")
+                        stepper(w, 0.5...5, 0.5) { setDrift($0) }
+                    }
+                    .disabled(s.driftAlertWorkdays == nil)
+                    .opacity(s.driftAlertWorkdays == nil ? 0.5 : 1)
+                    if s.autoRepace {
+                        SettingRow("Low allowance alert", "Notify when auto re-pace drops the daily allowance below half the plan.") {
+                            Toggle("", isOn: Binding(get: { s.lowAllowanceAlert }, set: { on in
+                                model.change(on ? "low allowance alert on" : "low allowance alert off") { $0.lowAllowanceAlert = on }
+                            }))
+                            .toggleStyle(CompSwitchStyle(name: "Low allowance alert"))
+                        }
+                    }
+                }
+                group("Cap") {
+                    SettingRow("Monthly cap fallback", "Used only when the account reports spend but not its limit.") {
+                        EntryField(text: Money.short(s.capFallbackDollars), width: 84, parse: { Double($0.filter { $0.isNumber || $0 == "." }) }) { setCap($0) }
+                        unit("per month")
+                        stepper(s.capFallbackDollars, 100...10000, 50) { setCap($0) }
+                    }
+                }
+                group("Connection") {
+                    VStack(spacing: 6) {
+                        ConnectionRow("Source", connection.source)
+                        ConnectionRow("Sign-in", connection.signIn)
+                        ConnectionRow("Last request", connection.request)
+                        if let e = model.status.lastError {
+                            Text(Redact.addresses(e)).font(.system(size: 11)).foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                }
+                if let e = model.lastActionError {
+                    Text(e).foregroundStyle(.red).font(.caption).padding(.top, 8)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 2)
+            VStack(spacing: 0) {
+                _VariadicView.Tree(DividedLayout()) { content() }
+            }
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: scheme == .dark ? 0x2C2C2E : 0xFFFFFF)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: scheme == .dark ? 0x3A3A3C : 0xDCDCDC), lineWidth: 0.5))
+        }
+    }
+
+    func unit(_ t: String) -> some View { Text(t).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize() }
+
+    func stepper(_ value: Double, _ range: ClosedRange<Double>, _ step: Double, _ set: @escaping (Double) -> Void) -> some View {
+        Stepper("", value: Binding(get: { value }, set: { set(min(max($0, range.lowerBound), range.upperBound)) }), in: range, step: step)
+            .labelsHidden()
+    }
+
+    // MARK: Values
+
+    func threshold(_ i: Int) -> Int { Int((((i == 0 ? s.alertThresholds.first : s.alertThresholds.last) ?? 1) * 100).rounded()) }
+
+    func setThreshold(_ i: Int, _ name: String, _ v: Int) {
+        var t = s.alertThresholds.count >= 2 ? s.alertThresholds : [0.8, 1.0]
+        t[i == 0 ? 0 : t.count - 1] = Double(v) / 100
+        model.change("\(name) set to \(v)%") { $0.alertThresholds = t.sorted() }
+    }
+
+    func setHour(_ kp: WritableKeyPath<WorkHours, Double>, _ name: String, _ v: Double) {
+        var h = s.hours
+        h[keyPath: kp] = (v * 2).rounded() / 2
+        guard h.isValid else { return }
+        model.change("work hours \(name) set to \(Fmt.hour(h[keyPath: kp]))") { $0.hours = h }
+    }
+
+    func setDrift(_ v: Double) {
+        let w = min(max((v * 10).rounded() / 10, 0.5), 5)
+        model.change("ahead-of-pace alert at \(String(format: "%.1f", w)) workdays") { $0.driftAlertWorkdays = w }
+    }
+
+    func setCap(_ v: Double) {
+        let c = min(max(v.rounded(), 100), 10000)
+        model.change("cap fallback set to \(Money.full(c))") { $0.capFallbackDollars = c }
+    }
+
+    /// "8", "8:30", "8:30 pm", "17:00" -> hours.
+    static func parseHour(_ text: String) -> Double? {
+        let t = text.lowercased().trimmingCharacters(in: .whitespaces)
+        let pm = t.contains("p"), am = t.contains("a")
+        let nums = t.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
+        guard var h = nums.first, h <= 24 else { return nil }
+        let m = nums.count > 1 ? nums[1] : 0
+        if pm, h < 12 { h += 12 }
+        if am, h == 12 { h = 0 }
+        return h + m / 60
+    }
+
+    // MARK: Connection
+
+    var connection: (source: String, signIn: String, request: String) {
+        let d = model.status.diagnostics ?? ""
+        func match(_ pattern: String) -> String? {
+            guard let r = d.range(of: pattern, options: .regularExpression) else { return nil }
+            return String(d[r])
+        }
+        let origin = match("Sign-in: [^;]*?(?=, expires)").map { String($0.dropFirst(9)) }
+        // Claude Code renews its own sign-in whenever it runs; Takti only warns when the
+        // sign-in has actually expired and the readings have gone stale because of it.
+        let expired = d.contains("expired, not sent") && model.status.stale
+        let signIn = expired ? "Expired, so readings are stale. Run Claude Code once to renew it."
+            : "Claude Code\u{2019}s sign-in, renewed when Claude Code runs"
+        let http = match("HTTP [0-9]{3}")
+        let src: String
+        if let r = model.status.reading {
+            let label = Reading.sourceLabel(r.source).capitalizedFirst
+            src = r.source == "oauth" ? "Account (Claude Code sign-in\(origin.map { ", \($0)" } ?? ""))" : label
+        } else {
+            src = "No reading yet"
+        }
+        let age = model.status.display.reading
+        let request = [http ?? (d.contains("unreachable") ? "Unreachable" : nil), age == "Never" ? nil : age]
+            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+        return (src, signIn, request.isEmpty ? "\u{2013}" : request)
+    }
+}
+
+/// A setting: label and one-line description on the left, controls on the right.
+struct SettingRow<Trailing: View>: View {
+    let title: String
+    let detail: String
+    let trailing: Trailing
+
+    init(_ title: String, _ detail: String, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.detail = detail
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 8) { trailing }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 53)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+struct ConnectionRow: View {
+    let label: String
+    let value: String
+    init(_ label: String, _ value: String) { self.label = label; self.value = value }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
+        }
+        .font(.system(size: 12))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A right-aligned text field that commits on Return or when it loses focus, and shows
+/// the saved value again when the input can't be read.
+struct EntryField: View {
+    let text: String
+    let width: CGFloat
+    let parse: (String) -> Double?
+    let commit: (Double) -> Void
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .font(.system(size: 13).monospacedDigit())
+            .frame(width: width)
+            .focused($focused)
+            .onAppear { draft = text }
+            .onChange(of: text) { _, v in if !focused { draft = v } }
+            .onChange(of: focused) { _, f in if !f { save() } }
+            .onSubmit { save() }
+    }
+
+    func save() {
+        if let v = parse(draft) { commit(v) }
+        draft = text
+    }
+}
+
+/// The comps' switch: 32 by 18 pt, dark when on in light mode and light when on in dark mode.
+struct CompSwitchStyle: ToggleStyle {
+    let name: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = scheme == .dark
+        let on = configuration.isOn
+        return Button { configuration.isOn.toggle() } label: {
+            ZStack(alignment: on ? .trailing : .leading) {
+                Capsule().fill(on ? Color(hex: dark ? 0xE8E3E0 : 0x3A3A3C) : Color.primary.opacity(dark ? 0.22 : 0.14))
+                Circle().fill(on ? Color(hex: dark ? 0x262626 : 0xF5F5F5) : Color(hex: dark ? 0x8E8E93 : 0xFFFFFF))
+                    .shadow(color: .black.opacity(on ? 0 : 0.15), radius: 0.5, y: 0.5)
+                    .frame(width: 14, height: 14).padding(2)
+            }
+            .frame(width: 32, height: 18)
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.5)
+        .accessibilityElement()
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityLabel(name)
+    }
+}
+
+/// Puts a hairline between the rows of a settings box.
+struct DividedLayout: _VariadicView_MultiViewRoot {
+    @ViewBuilder
+    func body(children: _VariadicView.Children) -> some View {
+        let last = children.last?.id
+        ForEach(children) { child in
+            child
+            if child.id != last { Divider().padding(.leading, 14) }
+        }
+    }
+}

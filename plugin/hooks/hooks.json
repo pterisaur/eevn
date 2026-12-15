@@ -1,0 +1,19 @@
+{
+  "description": "Takti pace line at session start and on each prompt",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/pace.sh\" start", "timeout": 5 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/pace.sh\" prompt", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

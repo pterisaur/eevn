@@ -1,0 +1,325 @@
+import TaktiCore
+import PaceCore
+import SwiftUI
+
+/// The menu bar popover, "Cool to warm B+ vibrant". One pace state and one pace color per
+/// view: the lines under the headline hold the only pace words.
+struct PopoverView: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("loggedCostExpanded") private var loggedExpanded = false
+    /// Test aid: open with this day's tooltip showing.
+    var tipAt: Int? = nil
+
+    var st: Status { model.status }
+    var d: Display { st.display }
+    var t: Theme { Theme(scheme) }
+    var paceColor: Color { t.pace(st.plan?.capUsedUp == true ? .farAhead : st.paceState) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            headline
+                .padding(.bottom, 16)
+            chartBlock
+            if let n = d.notice { notice(n).padding(.top, 12) }
+            divider.padding(.vertical, 16)
+            loggedCost
+            divider.padding(.vertical, 16)
+            details
+                .padding(.bottom, 16)
+            actions
+            if model.loginItem?.needsApproval == true {
+                Button(LoginItemState.approvalHint) {
+                    if let u = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                        NSWorkspace.shared.open(u)
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11)).foregroundStyle(t.secondary)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            }
+            if let e = model.lastActionError {
+                Text(e).font(.system(size: 11)).foregroundStyle(t.secondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            }
+        }
+        .padding(.top, 16)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
+        .frame(width: 340, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(t.background)
+        .background(PopoverWindowFitter(height: loggedExpanded ? 1 : 0))
+    }
+
+    // MARK: Headline
+
+    var headline: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(d.headline)
+                .font(DisplayFont.font(size: 28))
+                .foregroundStyle(t.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(height: 34, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(d.paceLines, id: \.self) { line in
+                    Text(line).font(.system(size: 13)).foregroundStyle(paceColor).frame(height: 16)
+                }
+                ForEach(d.noteLines, id: \.self) { line in
+                    Text(line).font(.system(size: 13)).foregroundStyle(t.secondary).frame(height: 16)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Chart, caption, legend, today bar
+
+    @ViewBuilder var chartBlock: some View {
+        let chart = model.chart
+        VStack(alignment: .leading, spacing: 0) {
+            if let chart {
+                DaysChart(model: chart, faded: st.stale, showTipAt: tipAt)
+                    .padding(.top, 10)
+                caption
+                    .padding(.top, 8)
+                ChartLegend(model: chart, faded: st.stale)
+                    .padding(.top, 8)
+            } else {
+                caption.padding(.top, 4)
+            }
+            if st.reading != nil {
+                Rectangle().fill(t.separator).frame(height: 1).padding(.vertical, 12)
+                TodayBar(status: st, color: paceColor)
+                    .opacity(st.stale ? 0.45 : 1)
+            }
+        }
+    }
+
+    var caption: some View {
+        HStack(spacing: 0) {
+            Text(d.caption)
+            if d.captionUndo && !(st.plan?.autoRepace ?? false) {
+                Text(" \u{00B7} ")
+                Button("Undo") { model.undoRepace() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(t.pace(.onPace))
+                    .accessibilityLabel("Undo re-pace")
+            }
+        }
+        .font(.system(size: 10))
+        .foregroundStyle(t.secondary)
+        .opacity(st.stale ? 0.75 : 1)
+        .lineLimit(1)
+        .frame(height: 12)
+    }
+
+    func notice(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "clock").font(.system(size: 11))
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(t.secondary)
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(t.noticeBox))
+    }
+
+    var divider: some View { Rectangle().fill(t.divider).frame(height: 1) }
+
+    // MARK: Logged cost (est.)
+
+    @ViewBuilder var loggedCost: some View {
+        let lc = model.loggedCost
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                // No animation: the popover window resizes in place, top edge fixed.
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { loggedExpanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Text("Logged cost (est.)").font(.system(size: 12, weight: .medium)).foregroundStyle(t.secondary)
+                    Spacer(minLength: 8)
+                    if !loggedExpanded {
+                        if lc?.unpricedDetail != nil {
+                            Text(LoggedCost.unpricedNote).font(.system(size: 11)).foregroundStyle(t.secondary)
+                        }
+                        Text("\(Money.whole(Rounded.whole(lc?.today ?? 0))) today")
+                            .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(t.primary)
+                    }
+                    Caret(direction: loggedExpanded ? .down : .right)
+                        .fill(t.secondary)
+                        .frame(width: loggedExpanded ? 8 : 4, height: loggedExpanded ? 4 : 8)
+                        .frame(width: 8, height: 8)
+                }
+                .frame(height: 15)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(lc?.unpricedDetail ?? "")
+            .accessibilityLabel("Logged cost, estimated" + (lc?.unpricedDetail.map { ". \($0)" } ?? ""))
+            .accessibilityValue(loggedExpanded ? "expanded" : "collapsed")
+            .accessibilityHint("Shows today, the last 30 days and cost by model")
+
+            if loggedExpanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    row("Today", Money.whole(Rounded.whole(lc?.today ?? 0)))
+                    row(lc?.last30Label ?? "Last 30 days", Money.whole(Rounded.whole(lc?.last30 ?? 0)))
+                    ForEach(lc?.models ?? [], id: \.name) { m in
+                        row(m.name, "\(Money.whole(Rounded.whole(m.dollars))) \u{00B7} \(Int((m.share * 100).rounded()))%")
+                    }
+                    if let u = lc?.unpricedDetail {
+                        Text(LoggedCost.unpricedNote).font(.system(size: 11)).foregroundStyle(t.secondary)
+                            .help(u).accessibilityLabel("Some models unpriced. \(u)")
+                    }
+                    Text("Estimated from Claude Code\u{2019}s logs on this Mac. The cap is the real figure.")
+                        .font(.system(size: 11)).foregroundStyle(t.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    // MARK: Details list: labels Regular, values Semibold.
+
+    var details: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            row("Cap used", d.capUsed)
+            row("Workdays left", d.workdaysLeft)
+            row("Resets", d.resets)
+            row("Reading", d.reading)
+        }
+    }
+
+    func row(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k).font(.system(size: 12)).foregroundStyle(t.secondary)
+            Spacer()
+            Text(v).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(t.primary)
+        }
+        .frame(height: 18)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Actions
+
+    var actions: some View {
+        HStack(spacing: 8) {
+            Button(model.refreshing ? "Refreshing\u{2026}" : "Refresh") { Task { await model.refresh() } }
+                .disabled(model.refreshing)
+            if !(st.plan?.autoRepace ?? model.settings.autoRepace) {
+                Button("Re-pace") { model.repace() }
+                    .disabled(!(st.plan?.isWorkday ?? false) || st.plan?.capUsedUp == true)
+                    .help("Spread what's left evenly over the remaining workdays, today included")
+            }
+            Button("Details\u{2026}") {
+                openWindow(id: "details")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            Spacer()
+            Button("Quit") { NSApp.terminate(nil) }
+        }
+        .buttonStyle(PopoverButtonStyle())
+    }
+}
+
+/// Today vs pace: a 4 pt track with today's spend in the pace color, the pace tick and its time.
+struct TodayBar: View {
+    let status: Status
+    let color: Color
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let t = Theme(scheme)
+        let p = status.plan
+        let w = DaysChart.width
+        VStack(alignment: .leading, spacing: 4) {
+            Text(status.display.todayLabel)
+                .font(.system(size: 11)).monospacedDigit()
+                .foregroundStyle(t.secondary)
+                .frame(height: 13)
+                .accessibilityHidden(true)
+            ZStack(alignment: .topLeading) {
+                track(t, p, w)
+                if let p, let a = p.allowance, a > 0, !p.capUsedUp {
+                    let fill = min(1, p.spentToday / a) * w
+                    Capsule().fill(color).frame(width: max(0, fill), height: 4).offset(y: 2)
+                    if let m = p.paceMarkDollars {
+                        let x = min(w - 2, max(0, m / a * w))
+                        // The now tick matches the chart's today dot; its time label stays secondary.
+                        Rectangle().fill(t.todayDot).frame(width: 2, height: 10).offset(x: x, y: -1)
+                        if let label = status.display.paceTimeLabel {
+                            Text(label).font(.system(size: 9)).foregroundStyle(t.secondary)
+                                .fixedSize()
+                                .frame(width: 40)
+                                .offset(x: min(w - 40, max(0, x + 1 - 20)), y: 11)
+                        }
+                    }
+                } else if p?.capUsedUp == true {
+                    Capsule().fill(t.pace(.farAhead)).frame(width: w, height: 4).offset(y: 2)
+                }
+            }
+            .frame(width: w, height: 22, alignment: .topLeading)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isImage)
+            .accessibilityLabel(spokenLabel)
+        }
+    }
+
+    /// One VoiceOver element for the whole bar: the label, how much of today is used, and
+    /// where the pace mark sits.
+    var spokenLabel: String {
+        var parts = [status.display.todayLabel]
+        if let p = status.plan, let a = p.allowance, a > 0, !p.capUsedUp {
+            parts.append("\(Int((min(9.99, p.spentToday / a) * 100).rounded()))% used")
+        }
+        if let time = status.display.paceTimeLabel { parts.append("pace mark at \(time)") }
+        return parts.joined(separator: ", ")
+    }
+
+    /// The track: unspent at full opacity; with a carryover, the plan part then a 2 pt gap
+    /// then the carried-over part in unspent gray with diagonal stripes.
+    @ViewBuilder func track(_ t: Theme, _ p: PlanResult?, _ w: CGFloat) -> some View {
+        if let p, let a = p.allowance, let share = p.todayShare, p.carryover > 0.5, a > 0 {
+            let planW = CGFloat(share / a) * w
+            HStack(spacing: 2) {
+                Capsule().fill(t.unspent).frame(width: max(0, planW - 1), height: 4)
+                t.carryFill().frame(width: max(0, w - planW - 1), height: 4).clipShape(Capsule())
+            }
+            .offset(y: 2)
+        } else {
+            Capsule().fill(t.unspent).frame(width: w, height: 4).offset(y: 2)
+        }
+    }
+}
+
+/// Keeps the menu bar popover's window exactly as tall as its content, with its top edge
+/// fixed under the menu bar. Without it, expanding "Logged cost" moved the content down
+/// inside a window that had not grown yet, and collapsing left blank space below.
+struct PopoverWindowFitter: NSViewRepresentable {
+    /// Changes whenever the content's height may change, so SwiftUI calls update.
+    let height: Int
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ v: NSView, context: Context) {
+        DispatchQueue.main.async { Self.fit(v.window) }
+    }
+
+    @MainActor static func fit(_ window: NSWindow?) {
+        guard let w = window, let content = w.contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        let h = content.fittingSize.height
+        guard h > 1, abs(w.frame.height - h) > 0.5 else { return }
+        var f = w.frame
+        let top = f.maxY
+        f.size.height = h
+        f.origin.y = top - h
+        w.setFrame(f, display: true, animate: false)
+    }
+}

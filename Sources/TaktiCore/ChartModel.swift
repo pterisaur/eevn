@@ -1,0 +1,101 @@
+import Foundation
+import PaceCore
+
+/// One workday bar in the popover's daily chart. Days off are not bars.
+public struct ChartDay: Identifiable, Equatable, Sendable {
+    public enum Kind: String, Sendable { case past, today, future }
+
+    public var id: String { date }
+    public var date: String
+    public var kind: Kind
+    /// The bar's height in points (2...48; the scale includes today, so nothing exceeds 48).
+    public var height: Double
+    /// Today: the plan share's height (the carryover sits above it).
+    public var shareHeight: Double
+    /// Today: how far the spend fills the column from the bottom, in points.
+    public var fillHeight: Double
+    /// The height the color is taken from (today: its spend so far).
+    public var colorHeight: Double
+    public var dollars: Double
+    public var estimated: Bool
+    public var noReading: Bool
+    /// A future day emptied by the end-of-month shrink (a flat 1 pt line).
+    public var empty: Bool
+    public var tooltip: String
+}
+
+public struct ChartModel: Equatable, Sendable {
+    public var days: [ChartDay]
+    /// Dollars at the chart top (48 pt).
+    public var scale: Double
+    /// The even-share line's height in points.
+    public var lineHeight: Double
+
+    /// Arrow-key movement between days: from the current day (today when none is
+    /// selected), one step left or right, stopping at the first and last day.
+    public func step(from current: Int?, by delta: Int) -> Int? {
+        guard !days.isEmpty else { return nil }
+        let start = current ?? days.firstIndex { $0.kind == .today } ?? 0
+        return max(0, min(days.count - 1, start + delta))
+    }
+
+    /// What VoiceOver reads for one bar: the tooltip text, plus ", today" on the today bar.
+    public func accessibilityLabel(_ i: Int) -> String {
+        let d = days[i]
+        var s = d.tooltip
+        if d.kind == .today { s += ", today" }
+        return s
+    }
+
+    public static func build(plan p: PlanResult, series: [DayPoint]) -> ChartModel {
+        let byDate = Dictionary(series.map { ($0.date, $0) }, uniquingKeysWith: { a, _ in a })
+        let past = p.pastWorkdays.map { d -> (String, DayPoint?) in (d, byDate[d]) }
+        let todayTop = p.isWorkday ? max(p.allowance ?? 0, p.spentToday) : 0
+        let scale = Heights.scale(originalShare: p.originalShare, pastSpends: past.map { $0.1?.dollars ?? 0 }, today: todayTop)
+        let h = { (d: Double) in Heights.height(d, scale: scale) }
+        let line = p.share / scale * Heights.top
+        var out: [ChartDay] = []
+
+        for (d, pt) in past {
+            let dollars = pt?.dollars ?? 0
+            let none = pt == nil || pt!.noReading
+            let est = pt?.estimated ?? false
+            let tip: String
+            if none { tip = "\(Fmt.day(d)) \u{00B7} no reading" }
+            // Estimates are marked only in the words, never in the bar.
+            else if est { tip = "\(Fmt.day(d)) \u{00B7} \(Money.whole(Rounded.whole(dollars))) (est.)" }
+            else { tip = "\(Fmt.day(d)) \u{00B7} \(Money.full(dollars))" }
+            let ht = none ? Heights.minimum : h(dollars)
+            out.append(ChartDay(date: d, kind: .past, height: ht, shareHeight: ht, fillHeight: ht, colorHeight: ht,
+                                dollars: dollars, estimated: est && !none, noReading: none, empty: false, tooltip: tip))
+        }
+
+        if p.isWorkday, let allowance = p.allowance, let share = p.todayShare, let t = Rounded.today(p) {
+            let spent = p.spentToday
+            let column = spent > allowance ? h(spent) : max(Heights.minimum, allowance / scale * Heights.top)
+            let fill = min(column, spent / scale * Heights.top)
+            let date = p.today
+            var tip = "\(Fmt.day(date)) \u{00B7} \(Money.whole(t.spent)) of \(Money.whole(t.allowance)) so far"
+            if t.carry > 0 { tip = "\(Fmt.day(date)) \u{00B7} \(Money.whole(t.share)) + \(Money.whole(t.carry)) carried over" }
+            out.append(ChartDay(date: date, kind: .today, height: column, shareHeight: share / scale * Heights.top,
+                                fillHeight: fill, colorHeight: h(spent), dollars: spent, estimated: false,
+                                noReading: false, empty: false, tooltip: tip))
+        }
+
+        for (i, d) in p.futureWorkdays.enumerated() {
+            let budget = i < p.futureBudgets.count ? p.futureBudgets[i] : p.futureShare
+            let ht = Heights.futureHeight(budget, scale: scale)
+            // A half day's full budget is half the share.
+            let full = p.futureShare * p.weight(d)
+            let shareW = Money.whole(Rounded.whole(full))
+            let tip: String
+            if budget <= 0.005 { tip = "\(Fmt.day(d)) \u{00B7} no budget left unless re-paced" }
+            else if budget < full - 0.005 {
+                tip = "\(Fmt.day(d)) \u{00B7} \(Money.whole(Rounded.whole(budget))) of \(shareW) left unless re-paced"
+            } else { tip = "\(Fmt.day(d)) \u{00B7} \(shareW) plan" }
+            out.append(ChartDay(date: d, kind: .future, height: ht, shareHeight: ht, fillHeight: 0, colorHeight: ht,
+                                dollars: budget, estimated: false, noReading: false, empty: budget <= 0.005, tooltip: tip))
+        }
+        return ChartModel(days: out, scale: scale, lineHeight: line)
+    }
+}
