@@ -148,7 +148,7 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{00B7} height is each day\u{2019}s spend")
         XCTAssertEqual(behind.workdaysLeft, "10.5")
         XCTAssertEqual(behind.resets, "Dec 31 at 5 PM")
-        XCTAssertEqual(behind.capUsed, "$609 of $1,250")
+        XCTAssertEqual(behind.capUsed, "$609 of $1,250 \u{00B7} 49%")
 
         let on = words(plan(before: 12 * Self.share, spent: 27)).display(stale: false, reading: reading(700), failedSince: false, baseline: nil)
         XCTAssertEqual(on.headline, "$27 left today")
@@ -471,5 +471,17 @@ final class EngineFlowTests: XCTestCase {
         XCTAssertTrue(engine.calendar().daysOff.contains("2026-12-25"))
         try? engine.settingsStore.mutate(source: "test", change: "none") { $0.holidayCalendarID = "none" }
         XCTAssertFalse(engine.calendar().daysOff.contains("2026-12-25"))
+    }
+}
+
+extension ChatAndDisplayTests {
+    /// Cap used shows the percent worked out from the rounded dollars it shows.
+    func testCapUsedPercent() {
+        XCTAssertEqual(Fmt.capUsed(used: 0, limit: 1250), "$0 of $1,250 \u{00B7} 0%")
+        XCTAssertEqual(Fmt.capUsed(used: 786.4, limit: 1250), "$786 of $1,250 \u{00B7} 63%")
+        XCTAssertEqual(Fmt.capUsed(used: 1249.6, limit: 1250), "$1,250 of $1,250 \u{00B7} 100%")
+        XCTAssertEqual(Fmt.capUsed(used: 1249, limit: 1250), "$1,249 of $1,250 \u{00B7} 99%")
+        XCTAssertEqual(Fmt.capUsed(used: 1300, limit: 1250), "$50 over \u{00B7} 104%")
+        XCTAssertEqual(Fmt.capUsed(used: 1251, limit: 1250), "$1 over \u{00B7} 101%")
     }
 }

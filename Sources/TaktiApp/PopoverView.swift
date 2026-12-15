@@ -10,7 +10,9 @@ struct PopoverView: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage("loggedCostExpanded") private var loggedExpanded = false
     /// Test aid: open with this day's tooltip showing.
+    /// Test aid: open with this bar hovered (snapshots of the hover state).
     var tipAt: Int? = nil
+    @State private var hoverDay: Int?
 
     var st: Status { model.status }
     var d: Display { st.display }
@@ -35,8 +37,8 @@ struct PopoverView: View {
                         NSWorkspace.shared.open(u)
                     }
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 11)).foregroundStyle(t.secondary)
+                .buttonStyle(HoverLinkStyle(color: t.secondary))
+                .font(.system(size: 11))
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
             if let e = model.lastActionError {
@@ -82,7 +84,8 @@ struct PopoverView: View {
         let chart = model.chart
         VStack(alignment: .leading, spacing: 0) {
             if let chart {
-                DaysChart(model: chart, faded: st.stale, showTipAt: tipAt)
+                DaysChart(model: chart, faded: st.stale, hovered: $hoverDay)
+                    .onAppear { if let i = tipAt { hoverDay = i } }
                     .padding(.top, 10)
                 caption
                     .padding(.top, 8)
@@ -99,14 +102,19 @@ struct PopoverView: View {
         }
     }
 
+    /// The hovered bar's text, in the caption's fixed place (nil: the default caption).
+    var hoverText: String? {
+        guard let i = hoverDay, let c = model.chart, c.days.indices.contains(i) else { return nil }
+        return c.days[i].tooltip
+    }
+
     var caption: some View {
         HStack(spacing: 0) {
-            Text(d.caption)
-            if d.captionUndo && !(st.plan?.autoRepace ?? false) {
+            Text(hoverText ?? d.caption)
+            if hoverText == nil && d.captionUndo && !(st.plan?.autoRepace ?? false) {
                 Text(" \u{00B7} ")
                 Button("Undo") { model.undoRepace() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(t.pace(.onPace))
+                    .buttonStyle(HoverLinkStyle(color: t.pace(.onPace)))
                     .accessibilityLabel("Undo re-pace")
             }
         }
@@ -159,6 +167,9 @@ struct PopoverView: View {
                 }
                 .frame(height: 15)
                 .contentShape(Rectangle())
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .hoverFill(cornerRadius: 5)
+                .padding(.horizontal, -6).padding(.vertical, -3)
             }
             .buttonStyle(.plain)
             .help(lc?.unpricedDetail ?? "")

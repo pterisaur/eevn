@@ -253,7 +253,7 @@ public struct Words: Sendable {
     public func display(stale: Bool, reading r: Reading, failedSince: Bool, baseline: Baseline?,
                         signInExpired: Bool = false) -> Display {
         var d = Display.empty
-        d.capUsed = "\(Money.whole(Rounded.whole(r.usedDollars))) of \(Money.whole(Rounded.whole(r.limitDollars)))"
+        d.capUsed = Fmt.capUsed(used: r.usedDollars, limit: r.limitDollars)
         d.workdaysLeft = Rounded.workdaysLeft(p.workdaysLeft)
         d.resets = Fmt.reset(resetsAt, tz: calendar.timeZone)
 
@@ -350,6 +350,18 @@ public enum Fmt {
     static let utc = TimeZone(secondsFromGMT: 0)!
 
     /// "Mon Dec 14".
+    /// Monthly cap used: "$786 of $1,250 \u{00B7} 63%", or over the cap "$50 over \u{00B7} 104%".
+    /// The dollars are rounded for display first and the whole percent is worked out from those
+    /// shown numbers. Below the cap it never reads 100%, and over it never reads 100% either.
+    public static func capUsed(used: Double, limit: Double) -> String {
+        let u = Rounded.whole(used), l = Rounded.whole(limit)
+        guard l > 0 else { return "\(Money.whole(u)) of \(Money.whole(l))" }
+        var pct = Int((Double(u) / Double(l) * 100).rounded())
+        if u < l { pct = min(pct, 99) } else if u > l { pct = max(pct, 101) }
+        if u > l { return "\(Money.whole(u - l)) over \u{00B7} \(pct)%" }
+        return "\(Money.whole(u)) of \(Money.whole(l)) \u{00B7} \(pct)%"
+    }
+
     public static func day(_ iso: String) -> String {
         guard let d = WorkCalendar.parseISO(iso) else { return iso }
         return formatter("EEE MMM d", tz: utc).string(from: d)

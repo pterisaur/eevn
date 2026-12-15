@@ -296,6 +296,7 @@ struct CompSwitchStyle: ToggleStyle {
                     .frame(width: 14, height: 14).padding(2)
             }
             .frame(width: 32, height: 18)
+            .hoverFill(Capsule())
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.5)

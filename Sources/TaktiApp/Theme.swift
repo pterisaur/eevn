@@ -163,5 +163,6 @@ struct PopoverButtonStyle: ButtonStyle {
             .background(RoundedRectangle(cornerRadius: 6).fill(t.buttonFill.opacity(configuration.isPressed ? 0.7 : 1)))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(t.buttonStroke, lineWidth: 0.5))
             .contentShape(Rectangle())
+            .hoverFill(cornerRadius: 6)
     }
 }

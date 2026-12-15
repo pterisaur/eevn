@@ -1,4 +1,3 @@
-import AppKit
 import TaktiCore
 import PaceCore
 import SwiftUI
@@ -8,11 +7,9 @@ import SwiftUI
 struct DaysChart: View {
     let model: ChartModel
     var faded = false
-    /// Test aid: show this day's tooltip on appear (snapshots of the hover state).
-    var showTipAt: Int? = nil
+    /// The hovered (or arrow-key) bar; the caption under the chart shows its text.
+    @Binding var hovered: Int?
     @Environment(\.colorScheme) private var scheme
-    @State private var hovered: Int?
-    @State private var tipFor: Int?
     @FocusState private var focused: Bool
 
     static let width: CGFloat = 308
@@ -52,7 +49,6 @@ struct DaysChart: View {
                     .offset(x: x(i) + barWidth / 2 - 2, y: Self.top + 4)
                     .accessibilityHidden(true)
             }
-            if let i = tipFor, i < days.count { tooltip(days[i], index: i) }
         }
         .frame(width: Self.width, height: 56, alignment: .topLeading)
         .focusable()
@@ -62,25 +58,19 @@ struct DaysChart: View {
         .onKeyPress(.rightArrow) { move(1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Daily spend, one bar per workday")
-        .onAppear {
-            if let i = showTipAt { hovered = i; tipFor = i }
-        }
     }
 
     func move(_ by: Int) -> KeyPress.Result {
         guard let n = model.step(from: hovered, by: by) else { return .ignored }
         hovered = n
-        tipFor = n
         return .handled
     }
 
-    func hover(_ i: Int?) {
-        hovered = i
-        tipFor = nil
-        guard let i else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            if hovered == i { tipFor = i }
-        }
+    func hover(_ i: Int?) { hovered = i }
+
+    /// The hovered bar's outline: drawn inside the bar, so nothing moves or grows.
+    func outline(_ on: Bool, _ t: Theme) -> some View {
+        RoundedRectangle(cornerRadius: 2).strokeBorder(t.primary.opacity(on ? 0.55 : 0), lineWidth: 1)
     }
 
     @ViewBuilder func bar(_ d: ChartDay, _ t: Theme) -> some View {
@@ -89,14 +79,14 @@ struct DaysChart: View {
         case .past:
             RoundedRectangle(cornerRadius: 2)
                 .fill(t.bar(height: d.colorHeight, line: model.colorLine))
-                .overlay(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(lift ? 0.12 : 0)))
+                .overlay(outline(lift, t))
                 .frame(height: CGFloat(min(48, d.height)))
         case .future:
             if d.empty {
-                Rectangle().fill(t.unspent).frame(height: 1)
+                Rectangle().fill(lift ? t.primary.opacity(0.55) : t.unspent).frame(height: 1)
             } else {
                 RoundedRectangle(cornerRadius: 2).fill(t.unspent)
-                    .overlay(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(lift ? 0.12 : 0)))
+                    .overlay(outline(lift, t))
                     .frame(height: CGFloat(min(48, d.height)))
             }
         case .today:
@@ -121,33 +111,12 @@ struct DaysChart: View {
                 .frame(height: h, alignment: .bottom)
             }
             t.bar(height: d.colorHeight, line: model.colorLine).frame(height: min(fill, h))
-            Color.white.opacity(lift ? 0.12 : 0)
         }
         .frame(height: h, alignment: .bottom)
         .frame(height: shown, alignment: .bottom)
         // The chart scale includes today, so the column always fits: one rounded shape, no fade.
         .clipShape(RoundedRectangle(cornerRadius: 2))
-    }
-
-    func tooltip(_ d: ChartDay, index i: Int) -> some View {
-        let t = Theme(scheme)
-        // Measured, not guessed, so the edge clamp uses the real width.
-        let est = ceil((d.tooltip as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width) + 16
-        // The chart may draw into the 28 pt above it (inside the popover), never past its sides.
-        let c = TooltipPlacement.center(anchorX: x(i) + barWidth / 2, anchorTop: Self.top - CGFloat(min(48, d.height)),
-                                        size: CGSize(width: est, height: 22),
-                                        bounds: CGRect(x: 0, y: -28, width: Self.width, height: 56 + 28))
-        return Text(d.tooltip)
-            .font(.system(size: 11))
-            .foregroundStyle(t.primary)
-            .fixedSize()
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 6).fill(t.dark ? Color(hex: 0x323232) : Color.white)
-                .shadow(color: .black.opacity(0.18), radius: 6, y: 2))
-            .position(x: c.x, y: c.y)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        .overlay(outline(lift, t))
     }
 }
 

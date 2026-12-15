@@ -98,7 +98,7 @@ struct MonthView: View {
     @State private var showTable = false
     @State private var chartWidth: CGFloat = 900
 
-    /// `selectedAt`: test aid, opens with that day's tooltip showing.
+    /// `selectedAt`: test aid, opens with that day hovered.
     init(model: AppModel, selectedAt: String? = nil) {
         self.model = model
         _selected = State(initialValue: selectedAt)
@@ -118,7 +118,7 @@ struct MonthView: View {
                 Toggle("Table", isOn: $showTable).toggleStyle(.switch).controlSize(.small)
             }
             if model.status.reading != nil { let d = model.status.display
-                ValueRow(label: "Monthly cap", value: "\(d.capUsed) used \u{00B7} resets \(d.resets)")
+                ValueRow(label: "Monthly cap", value: "\(d.capUsed) \u{00B7} resets \(d.resets)")
                     .frame(maxWidth: 420, alignment: .leading)
             }
             if points.isEmpty {
@@ -127,6 +127,7 @@ struct MonthView: View {
                 dayTable
             } else {
                 chart
+                detailsCaption
                 if let c = model.chart { ChartLegend(model: c) }
             }
             HStack(alignment: .top, spacing: 24) {
@@ -161,13 +162,22 @@ struct MonthView: View {
                     .foregroundStyle(Theme(scheme).secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
-            if let s = selected, let p = points.first(where: { $0.date == s }) {
-                RuleMark(x: .value("Day", p.date))
-                    .foregroundStyle(Color.secondary.opacity(0.35))
-                    // Fit on both axes, so the tooltip moves down into the chart instead of being cut
-                    // off at its top, and sideways at the first and last day.
-                    .annotation(position: .top, alignment: .center, spacing: 4,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) { tooltip(p) }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                if let s = selected, let p = points.first(where: { $0.date == s }),
+                   let plot = proxy.plotFrame.map({ geo[$0] }),
+                   let x = proxy.position(forX: p.date), let y0 = proxy.position(forY: 0.0),
+                   let y1 = proxy.position(forY: p.dollars) {
+                    // The hovered bar's outline, the bar's own size (0.7 of its slot): nothing moves.
+                    let w = plot.width / CGFloat(max(1, points.count)) * 0.7
+                    let h = max(2, y0 - y1)
+                    UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
+                        .strokeBorder(Color.primary.opacity(0.55), lineWidth: 1)
+                        .frame(width: w, height: h)
+                        .position(x: plot.minX + x, y: plot.minY + y1 + h / 2 - (y0 - y1 < 2 ? 2 - (y0 - y1) : 0))
+                        .allowsHitTesting(false)
+                }
             }
         }
         .chartXScale(domain: points.map(\.date))
@@ -190,17 +200,17 @@ struct MonthView: View {
         .accessibilityLabel("Daily Claude spend this month, colored against the even share")
     }
 
-    func tooltip(_ p: DayPoint) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(Fmt.day(p.date)).font(.caption.weight(.semibold))
-            Text("Spent \(Money.full(p.dollars))\(p.estimated ? " (est.)" : "")").font(.caption)
-            if !p.isWorkday { Text("Day off").font(.caption) }
-        }
-        .padding(8)
-        // Opaque, so axis labels never show through when the tooltip is fitted over them.
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor))
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 2))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.5))
+    /// The caption under the chart: the hovered day's date and spend, or the default text.
+    /// One line, fixed height, so nothing shifts as the hover moves.
+    var detailsCaption: some View {
+        let p = selected.flatMap { s in points.first { $0.date == s } }
+        return Text(p.map { HoverCaption.details($0, plan: model.status.plan) } ?? model.status.display.caption)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .lineLimit(1)
+            .frame(height: 18, alignment: .leading)
+            .accessibilityHidden(p != nil)
     }
 
     var dayTable: some View {

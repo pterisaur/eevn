@@ -401,6 +401,7 @@ struct DaysOffMonth: View {
             }
         }
         .contentShape(Rectangle())
+        .hoverFill(Rectangle())
         .onTapGesture {
             if NSEvent.modifierFlags.contains(.shift), let a = selected ?? rangeFrom {
                 rangeFrom = min(a, key); rangeTo = max(a, key); selected = nil
@@ -588,7 +589,7 @@ struct DaysOffSide: View {
                 Button(allCalendars ? "Show only calendars read" : "Choose from all \(calendarList.count) calendars\u{2026}") {
                     allCalendars.toggle()
                 }
-                .buttonStyle(.link).font(.system(size: 12))
+                .buttonStyle(HoverLinkStyle()).font(.system(size: 12))
             }
             feedList
             addFeedLink(.daysOff)
@@ -659,7 +660,7 @@ struct DaysOffSide: View {
 
     func addFeedLink(_ role: CalendarFeed.Role) -> some View {
         Button("+ Add calendar by URL\u{2026}") { adding = role }
-            .buttonStyle(.link)
+            .buttonStyle(HoverLinkStyle())
             .font(.system(size: 12))
     }
 
@@ -674,8 +675,10 @@ struct DaysOffSide: View {
                             model.setKeywords(model.settings.dayOffKeywords.filter { $0 != w }, "day-off word removed: \(w)")
                         } label: {
                             Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
+                                .frame(width: 12, height: 12).contentShape(Circle())
                         }
                         .buttonStyle(.plain)
+                        .hoverFill(Circle())
                         .accessibilityLabel("Remove \(w)")
                     }
                     .font(.system(size: 11))
@@ -699,6 +702,8 @@ struct DaysOffSide: View {
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 0.75, dash: [2, 2])))
+                        .contentShape(Capsule())
+                        .hoverFill(Capsule())
                 }
             }
         }
@@ -1065,6 +1070,8 @@ struct FilledButtonStyle: ButtonStyle {
             .padding(.vertical, 4)
             .frame(minHeight: 16)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: dark ? 0xF5F5F7 : 0x1D1D1F).opacity(configuration.isPressed ? 0.8 : 1)))
+            .contentShape(Rectangle())
+            .hoverFill(cornerRadius: 6, filled: true)
             .opacity(enabled ? 1 : 0.4)
     }
 }
@@ -1085,6 +1092,7 @@ struct OutlineButtonStyle: ButtonStyle {
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: dark ? 0x3A3A3C : 0xFFFFFF).opacity(configuration.isPressed ? 0.7 : 1)))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: dark ? 0x545458 : 0xD0D0D0), lineWidth: 1))
             .contentShape(Rectangle())
+            .hoverFill(cornerRadius: 6)
             .opacity(enabled ? 1 : 0.5)
     }
 }
@@ -1122,8 +1130,10 @@ struct FeedRow: View {
             Spacer(minLength: 4)
             Button { model.removeFeed(f.id) } label: {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16).contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .hoverFill(Circle())
             .opacity(hover ? 1 : 0)
             .help("Remove \(f.name)")
             .accessibilityLabel("Remove \(f.name)")
@@ -1156,6 +1166,7 @@ struct DateField: View {
                 .padding(.horizontal, 8).frame(height: 22)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: dark ? 0x404040 : 0xFFFFFF)))
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: dark ? 0x595959 : 0xCCCCCC), lineWidth: 1))
+                .hoverFill(cornerRadius: 5)
         }
         .buttonStyle(.plain)
         .accessibilityValue(label)

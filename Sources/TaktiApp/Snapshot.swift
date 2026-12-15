@@ -28,7 +28,7 @@ enum Snapshot {
             host(PopoverView(model: model).fixedSize(), width: 340, dark: false, to: "\(dir)/\(tag)popover-logged-light.png")
             UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
             if Env.all["TAKTI_SNAPSHOT_TIPS"] == "1" {
-                // Tooltips at the edges: first and last day, the tallest day, a day off.
+                // Hovered bars: first and last day, the tallest day, a day off, today.
                 let pts = model.series
                 var picks: [(String, String)] = []
                 if let f = pts.first { picks.append(("first", f.date)) }
@@ -38,6 +38,8 @@ enum Snapshot {
                 let days = model.chart?.days ?? []
                 var tips: [(String, Int)] = [("first", 0), ("last", max(0, days.count - 1))]
                 if let t = days.indices.max(by: { days[$0].height < days[$1].height }) { tips.append(("tallest", t)) }
+                if let t = days.firstIndex(where: { $0.kind == .today }) { tips.append(("today", t)) }
+                if let t = pts.first(where: \.isToday) { picks.append(("today", t.date)) }
                 for dark in [false, true] {
                     let mode = dark ? "dark" : "light"
                     for (name, date) in picks {
@@ -48,6 +50,20 @@ enum Snapshot {
                         host(PopoverView(model: model, tipAt: i).fixedSize(), width: 340, dark: dark, to: "\(dir)/\(tag)popover-tip-\(name)-\(mode).png")
                     }
                 }
+            }
+            if Hover.forced {
+                // Every hover state drawn at once: popover, Days off and Settings, light and dark.
+                DaysOffFixture.write(model)
+                model.loadFixtureCalendars("1")
+                for dark in [false, true] {
+                    let mode = dark ? "dark" : "light"
+                    host(PopoverView(model: model).fixedSize(), width: 340, dark: dark, to: "\(dir)/\(tag)hover-popover-\(mode).png")
+                    host(DaysOffView(model: model, selected: "2026-12-25", rangeFrom: nil, rangeTo: nil, rangeHalf: false),
+                         width: 1130, height: 600, dark: dark, to: "\(dir)/\(tag)hover-daysoff-\(mode).png")
+                    host(SettingsView(model: model), width: 700, height: 500, dark: dark, to: "\(dir)/\(tag)hover-settings-\(mode).png")
+                }
+                NSApp.terminate(nil)
+                return
             }
             if Env.all["TAKTI_SNAPSHOT_DETAILS"] == "1" {
                 for dark in [false, true] {
