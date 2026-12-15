@@ -8,7 +8,7 @@ public struct ChartDay: Identifiable, Equatable, Sendable {
     public var id: String { date }
     public var date: String
     public var kind: Kind
-    /// The bar's height in points (2...48; the scale includes today, so nothing exceeds 48).
+    /// The bar's height in points (2...52; the scale includes today, so nothing exceeds the top).
     public var height: Double
     /// Today: the plan share's height (the carryover sits above it).
     public var shareHeight: Double
@@ -28,7 +28,7 @@ public struct ChartDay: Identifiable, Equatable, Sendable {
 
 public struct ChartModel: Equatable, Sendable {
     public var days: [ChartDay]
-    /// Dollars at the chart top (48 pt).
+    /// Dollars at the chart top (52 pt).
     public var scale: Double
     /// The even-share line's height in points: the month's original plan share (cap / workdays,
     /// half days counted). A re-pace never moves it; only a change of workdays does.

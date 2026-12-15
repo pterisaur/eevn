@@ -201,13 +201,15 @@ final class ChatAndDisplayTests: XCTestCase {
         }
         let m = ChartModel.build(plan: p, series: series)
         XCTAssertEqual(m.days.count, 23)
-        XCTAssertEqual(m.scale, 2.5 * Self.share, accuracy: 1e-9)
-        XCTAssertEqual(m.lineHeight, 19.2, accuracy: 1e-9)
+        // Today's $111 is above 2x the share, so it sets the top and pushes the line below 26 pt.
+        XCTAssertEqual(m.scale, 111, accuracy: 1e-9)
+        XCTAssertEqual(m.lineHeight, Self.share / 111 * 52, accuracy: 1e-9)
+        XCTAssertLessThan(m.lineHeight, 26)
         XCTAssertEqual(m.days.filter(\.empty).count, 5)
         XCTAssertEqual(m.days.filter { $0.kind == .future && $0.height == 1 }.count, 5)
         let today = m.days[12]
         XCTAssertEqual(today.kind, .today)
-        XCTAssertEqual(today.height, 111 / (2.5 * Self.share) * 48, accuracy: 1e-9)
+        XCTAssertEqual(today.height, 52, accuracy: 1e-9)
         XCTAssertEqual(today.fillHeight, today.height, accuracy: 1e-9)
         XCTAssertEqual(m.days[17].tooltip, "Thu Dec 24 \u{00B7} $22 of $54 left unless re-paced")
         XCTAssertEqual(m.days[22].tooltip, "Thu Dec 31 \u{00B7} no budget left unless re-paced")
@@ -226,13 +228,13 @@ final class ChatAndDisplayTests: XCTestCase {
         let today = m.days[12]
         XCTAssertEqual(p.allowance! / p.share, 2.85, accuracy: 0.01)
         XCTAssertEqual(m.scale, p.allowance!, accuracy: 1e-9)
-        XCTAssertEqual(today.height, 48, accuracy: 1e-9)
-        XCTAssertTrue(m.days.allSatisfy { $0.height <= 48 + 1e-9 }, "nothing is clipped")
-        XCTAssertEqual(m.lineHeight, 48 / 2.85, accuracy: 0.2)   // about 16.8 pt, down from 19.2
+        XCTAssertEqual(today.height, 52, accuracy: 1e-9)
+        XCTAssertTrue(m.days.allSatisfy { $0.height <= 52 + 1e-9 }, "nothing is clipped")
+        XCTAssertEqual(m.lineHeight, 52 / 2.85, accuracy: 0.2)   // about 18.2 pt, down from 26
         XCTAssertEqual(today.shareHeight, m.lineHeight, accuracy: 1e-9)
         // Overspent past the allowance: the spend sets the top.
         let over = ChartModel.build(plan: plan(before: before, spent: 200), series: series)
-        XCTAssertEqual(over.days[12].height, 48, accuracy: 1e-9)
+        XCTAssertEqual(over.days[12].height, 52, accuracy: 1e-9)
         XCTAssertEqual(over.scale, 200, accuracy: 1e-9)
     }
 
@@ -267,7 +269,7 @@ final class ChatAndDisplayTests: XCTestCase {
         let m = ChartModel.build(plan: p, series: [])
         let today = m.days.first { $0.kind == .today }!
         XCTAssertEqual(today.tooltip, "Thu Dec 17 \u{00B7} $54 + $53 carried over")
-        XCTAssertEqual(today.shareHeight, 19.2, accuracy: 1e-9)
+        XCTAssertEqual(today.shareHeight, 26, accuracy: 1e-9)
         XCTAssertGreaterThan(today.height, today.shareHeight)
         XCTAssertEqual(m.days.filter { $0.noReading }.count, 12)
         XCTAssertTrue(m.days[0].tooltip.hasSuffix("no reading"))
@@ -289,17 +291,17 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(small1.days.prefix(12).map(\.height), small2.days.prefix(12).map(\.height))
 
         // A carryover that sets the top ($202 on a $54 share): the re-pace removes it, so the
-        // chart scales back up to the usual 2.5x share and past bars grow with it.
+        // chart scales back up to the usual 2x share and past bars grow with it.
         let before = plan(before: 450, spent: 10)
         let after = repaced(450)
         let m1 = ChartModel.build(plan: before, series: series)
         let m2 = ChartModel.build(plan: after, series: series)
         XCTAssertEqual(m1.scale, before.allowance!, accuracy: 1e-9)
-        XCTAssertEqual(m2.scale, 2.5 * Self.share, accuracy: 1e-9)
-        XCTAssertEqual(m1.days[12].height, 48, accuracy: 1e-9)
+        XCTAssertEqual(m2.scale, 2 * Self.share, accuracy: 1e-9)
+        XCTAssertEqual(m1.days[12].height, 52, accuracy: 1e-9)
         // The even-share line stays on the original share; the re-paced future bars sit above it.
-        XCTAssertEqual(m2.lineHeight, Self.share / m2.scale * 48, accuracy: 1e-9)
-        XCTAssertEqual(m2.days.last!.height, (800.0 / 11) / m2.scale * 48, accuracy: 1e-9)
+        XCTAssertEqual(m2.lineHeight, 26, accuracy: 1e-9)
+        XCTAssertEqual(m2.days.last!.height, (800.0 / 11) / m2.scale * 52, accuracy: 1e-9)
     }
 
     /// Only recalculating the plan itself (a change of workdays) moves the line, never a re-pace.
@@ -319,8 +321,8 @@ final class ChatAndDisplayTests: XCTestCase {
             let m1 = ChartModel.build(plan: before, series: series)
             let m2 = ChartModel.build(plan: after, series: series)
             // The line's dollar value is the same before and after.
-            XCTAssertEqual(m1.lineHeight / 48 * m1.scale, m2.lineHeight / 48 * m2.scale, accuracy: 1e-9)
-            XCTAssertEqual(m2.lineHeight / 48 * m2.scale, Self.share, accuracy: 1e-9)
+            XCTAssertEqual(m1.lineHeight / 52 * m1.scale, m2.lineHeight / 52 * m2.scale, accuracy: 1e-9)
+            XCTAssertEqual(m2.lineHeight / 52 * m2.scale, Self.share, accuracy: 1e-9)
             // Past bars and today keep their colors, light and dark.
             for dark in [false, true] {
                 let c1 = m1.days.filter { $0.kind != .future }.map { Palette.bar(height: $0.colorHeight, line: m1.colorLine, dark: dark) }
@@ -334,7 +336,7 @@ final class ChatAndDisplayTests: XCTestCase {
                                           spendBeforeToday: 600, spendNow: 610))
         let m3 = ChartModel.build(plan: off, series: series)
         XCTAssertEqual(off.originalShare, 1250.0 / Double(fewer.count), accuracy: 1e-9)
-        XCTAssertEqual(m3.lineHeight / 48 * m3.scale, 1250.0 / Double(fewer.count), accuracy: 1e-9)
+        XCTAssertEqual(m3.lineHeight / 52 * m3.scale, 1250.0 / Double(fewer.count), accuracy: 1e-9)
         XCTAssertGreaterThan(off.originalShare, Self.share)
     }
 }

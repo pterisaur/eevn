@@ -7,14 +7,14 @@ import SwiftUI
 struct DaysChart: View {
     let model: ChartModel
     var faded = false
-    /// The hovered (or arrow-key) bar; the caption under the chart shows its text.
+    /// The hovered (or arrow-key) bar; the caption above the chart shows its text.
     @Binding var hovered: Int?
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focused: Bool
 
     static let width: CGFloat = 308
     static let gap: CGFloat = 2
-    static let top: CGFloat = 48
+    static let top = CGFloat(Heights.top)
 
     var days: [ChartDay] { model.days }
     var barWidth: CGFloat {
@@ -80,14 +80,14 @@ struct DaysChart: View {
             RoundedRectangle(cornerRadius: 2)
                 .fill(t.bar(height: d.colorHeight, line: model.colorLine))
                 .overlay(outline(lift, t))
-                .frame(height: CGFloat(min(48, d.height)))
+                .frame(height: CGFloat(min(Double(Self.top), d.height)))
         case .future:
             if d.empty {
                 Rectangle().fill(lift ? t.primary.opacity(0.55) : t.unspent).frame(height: 1)
             } else {
                 RoundedRectangle(cornerRadius: 2).fill(t.unspent)
                     .overlay(outline(lift, t))
-                    .frame(height: CGFloat(min(48, d.height)))
+                    .frame(height: CGFloat(min(Double(Self.top), d.height)))
             }
         case .today:
             todayColumn(d, t, lift: lift)

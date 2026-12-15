@@ -119,8 +119,8 @@ final class PlanTests: XCTestCase {
         XCTAssertEqual(b[4], 6 * share - far.overDollars, accuracy: 1e-9)
         XCTAssertEqual(Rounded.whole(b[4]), 22)
         XCTAssertEqual(Array(b.prefix(4)), Array(repeating: share, count: 4))
-        XCTAssertEqual(Heights.futureHeight(b[9], scale: 2.5 * share), Heights.emptyFuture)
-        XCTAssertEqual(Heights.futureHeight(b[4], scale: 2.5 * share), b[4] / (2.5 * share) * 48, accuracy: 1e-9)
+        XCTAssertEqual(Heights.futureHeight(b[9], scale: 2 * share), Heights.emptyFuture)
+        XCTAssertEqual(Heights.futureHeight(b[4], scale: 2 * share), b[4] / (2 * share) * 52, accuracy: 1e-9)
 
         let veryAhead = plan(before: 920, spent: 20)
         XCTAssertEqual(Array(veryAhead.futureBudgets.suffix(4)), [0, 0, 0, 0])
@@ -267,20 +267,20 @@ final class PlanTests: XCTestCase {
     // MARK: Height scale
 
     func testHeightScaleUsesTheOriginalShareOrTheTallestPastDay() {
-        XCTAssertEqual(Heights.scale(originalShare: share, pastSpends: [40, 90]), 2.5 * share, accuracy: 1e-9)
+        XCTAssertEqual(Heights.scale(originalShare: share, pastSpends: [40, 90]), 2 * share, accuracy: 1e-9)
         XCTAssertEqual(Heights.scale(originalShare: share, pastSpends: [40, 200]), 200)
         // An even-share day sits near 19 pt.
-        XCTAssertEqual(Heights.height(share, scale: 2.5 * share), 19.2, accuracy: 1e-9)
-        XCTAssertEqual(Heights.height(0, scale: 2.5 * share), 2)
-        XCTAssertEqual(Heights.height(2.5 * share, scale: 2.5 * share), 48)
+        XCTAssertEqual(Heights.height(share, scale: 2 * share), 26, accuracy: 1e-9)
+        XCTAssertEqual(Heights.height(0, scale: 2 * share), 2)
+        XCTAssertEqual(Heights.height(2 * share, scale: 2 * share), 52)
     }
 
     func testHeightScaleIncludesTodaysColumn() {
         // Today's allowance 2.85x the share sets the top; a shorter today leaves it alone.
         XCTAssertEqual(Heights.scale(originalShare: share, pastSpends: [40, 90], today: 2.85 * share), 2.85 * share, accuracy: 1e-9)
-        XCTAssertEqual(Heights.scale(originalShare: share, pastSpends: [40, 90], today: 2 * share), 2.5 * share, accuracy: 1e-9)
+        XCTAssertEqual(Heights.scale(originalShare: share, pastSpends: [40, 90], today: 1.9 * share), 2 * share, accuracy: 1e-9)
         XCTAssertEqual(Heights.scale(originalShare: share, pastSpends: [40, 300], today: 250), 300)
-        XCTAssertEqual(Heights.height(2.85 * share, scale: 2.85 * share), 48)
+        XCTAssertEqual(Heights.height(2.85 * share, scale: 2.85 * share), 52)
     }
 
     func testPastHeightsStayFixedAcrossARepace() {
@@ -329,5 +329,27 @@ final class PlanTests: XCTestCase {
         let p = plan(before: 1179, spent: 111)
         XCTAssertTrue(p.capUsedUp)
         XCTAssertEqual(p.capLeft, -40, accuracy: 1e-9)
+    }
+
+    /// The even-share line sits at exactly 26 pt (half of 52) while every bar is at or below
+    /// 2x the share; a taller bar pushes it lower and itself reaches the 52 pt top.
+    func testScaleLineAtHalfUntilATallerBar() {
+        let share = 50.0
+        let low = Heights.scale(originalShare: share, pastSpends: [20, 100, 60], today: 99)
+        XCTAssertEqual(Heights.height(share, scale: low), 26, accuracy: 1e-9)
+        XCTAssertEqual(Heights.height(100, scale: low), 52, accuracy: 1e-9)
+
+        let tall = Heights.scale(originalShare: share, pastSpends: [20, 130, 60], today: 40)
+        XCTAssertLessThan(Heights.height(share, scale: tall), 26)
+        XCTAssertEqual(Heights.height(share, scale: tall), 20, accuracy: 1e-9)
+        XCTAssertEqual(Heights.height(130, scale: tall), 52, accuracy: 1e-9)
+
+        let todayTall = Heights.scale(originalShare: share, pastSpends: [20, 60], today: 160)
+        XCTAssertEqual(Heights.height(160, scale: todayTall), 52, accuracy: 1e-9)
+        XCTAssertLessThan(Heights.height(share, scale: todayTall), 26)
+
+        // Colors keep the fixed scale: a bar at 1.5x the share is 1.5x the color line.
+        XCTAssertEqual(Heights.colorHeight(1.5 * share, originalShare: share), 1.5 * Heights.colorLine, accuracy: 1e-9)
+        XCTAssertEqual(Heights.colorLine, 19.2, accuracy: 1e-9)
     }
 }

@@ -126,8 +126,8 @@ struct MonthView: View {
             } else if showTable {
                 dayTable
             } else {
-                chart
                 detailsCaption
+                chart
                 if let c = model.chart { ChartLegend(model: c) }
             }
             HStack(alignment: .top, spacing: 24) {
@@ -200,7 +200,7 @@ struct MonthView: View {
         .accessibilityLabel("Daily Claude spend this month, colored against the even share")
     }
 
-    /// The caption under the chart: the hovered day's date and spend, or the default text.
+    /// The caption above the chart: the hovered day's date and spend, or the default text.
     /// One line, fixed height, so nothing shifts as the hover moves.
     var detailsCaption: some View {
         let p = selected.flatMap { s in points.first { $0.date == s } }

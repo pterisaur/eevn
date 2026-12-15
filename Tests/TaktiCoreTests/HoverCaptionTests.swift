@@ -3,7 +3,7 @@ import XCTest
 import PaceCore
 @testable import TaktiCore
 
-/// The hover caption: one fixed line under each chart, never truncated.
+/// The hover caption: one fixed line above each chart, never truncated.
 final class HoverCaptionTests: XCTestCase {
     func point(_ date: String, _ dollars: Double, workday: Bool = true, est: Bool = false, today: Bool = false,
                none: Bool = false) -> DayPoint {

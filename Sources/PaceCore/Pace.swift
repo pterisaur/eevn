@@ -341,15 +341,18 @@ public enum Rounded {
 
 /// Heights of the daily chart: one stable dollar scale per month.
 public enum Heights {
-    public static let top = 48.0
+    /// The popover chart's full height in points.
+    public static let top = 52.0
     public static let minimum = 2.0
     public static let emptyFuture = 1.0
-    public static let shareMultiple = 2.5
+    /// The scale top is at least this many even shares, so the even-share line sits at half
+    /// the chart height (26 pt) until a taller bar pushes it lower.
+    public static let shareMultiple = 2.0
 
-    /// Dollars that reach the chart top: the largest of 2.5x the month's original even share,
-    /// the tallest past day, and today's column (its allowance with any carryover, or its spend
-    /// when that is higher), so every bar fits under the top and nothing is clipped. Future
-    /// days never set it, and a re-pace changes it only through today's allowance.
+    /// Dollars that reach the chart top: the largest of 2x the month's original even share,
+    /// the tallest past day, and today's full column (its allowance with any carryover, or its
+    /// spend when that is higher). The tallest bar above 2x the share reaches the top and nothing
+    /// is clipped. Future days never set it, and a re-pace changes it only through today's column.
     public static func scale(originalShare: Double, pastSpends: [Double], today: Double = 0) -> Double {
         max(shareMultiple * originalShare, pastSpends.max() ?? 0, today, 0.01)
     }
@@ -359,15 +362,18 @@ public enum Heights {
         max(minimum, dollars / scale * top)
     }
 
-    /// The height a bar's color is read from: its dollars on a fixed scale set by the month's
-    /// original even share alone (2.5x that share at the top). A re-pace, a carryover or a tall
-    /// today column changes the drawn scale, never this one, so it never recolors a bar.
+    /// The fixed scale bar colors are read on: 2.5 even shares at 48 pt, so the even-share line
+    /// is 19.2 pt there. It depends on the month's original even share alone; the drawn scale
+    /// (above) never recolors a bar, and a bar's color depends only on dollars / even share.
+    public static let colorTop = 48.0
+    public static let colorMultiple = 2.5
+
     public static func colorHeight(_ dollars: Double, originalShare: Double) -> Double {
-        height(dollars, scale: max(shareMultiple * originalShare, 0.01))
+        max(minimum, dollars / max(colorMultiple * originalShare, 0.01) * colorTop)
     }
 
     /// The even-share line on that fixed color scale (19.2 pt).
-    public static let colorLine = top / shareMultiple
+    public static let colorLine = colorTop / colorMultiple
 
     /// A future day's height: its budget on the same scale; an empty day is a 1 pt line.
     public static func futureHeight(_ dollars: Double, scale: Double) -> Double {

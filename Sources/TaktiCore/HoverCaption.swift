@@ -2,7 +2,7 @@ import Foundation
 import PaceCore
 
 /// The text a chart's caption line shows while a bar is hovered (CodexBar-style: one fixed
-/// place under the chart, updated per bar, back to the default text when the hover ends).
+/// place above the chart, updated per bar, back to the default text when the hover ends).
 /// The popover uses each `ChartDay.tooltip`; the Details chart uses `details`.
 public enum HoverCaption {
     /// The caption line's width in the popover; every caption must fit it on one line.

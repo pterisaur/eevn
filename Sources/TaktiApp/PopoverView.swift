@@ -78,26 +78,25 @@ struct PopoverView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Chart, caption, legend, today bar
+    // MARK: Today bar, then caption, chart, legend
 
+    /// Today first, then the month: the caption line sits directly above the chart and is the
+    /// fixed place for the hovered bar's text (one line, fixed height, so nothing shifts).
     @ViewBuilder var chartBlock: some View {
         let chart = model.chart
         VStack(alignment: .leading, spacing: 0) {
+            if st.reading != nil {
+                TodayBar(status: st, color: paceColor)
+                    .opacity(st.stale ? 0.45 : 1)
+                Rectangle().fill(t.separator).frame(height: 1).padding(.vertical, 12)
+            }
+            caption
             if let chart {
                 DaysChart(model: chart, faded: st.stale, hovered: $hoverDay)
                     .onAppear { if let i = tipAt { hoverDay = i } }
-                    .padding(.top, 10)
-                caption
                     .padding(.top, 8)
                 ChartLegend(model: chart, faded: st.stale)
                     .padding(.top, 8)
-            } else {
-                caption.padding(.top, 4)
-            }
-            if st.reading != nil {
-                Rectangle().fill(t.separator).frame(height: 1).padding(.vertical, 12)
-                TodayBar(status: st, color: paceColor)
-                    .opacity(st.stale ? 0.45 : 1)
             }
         }
     }
