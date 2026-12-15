@@ -1,3 +1,4 @@
+import AppKit
 import TaktiCore
 import PaceCore
 import SwiftUI
@@ -130,9 +131,12 @@ struct DaysChart: View {
 
     func tooltip(_ d: ChartDay, index i: Int) -> some View {
         let t = Theme(scheme)
-        let est = CGFloat(d.tooltip.count) * 6 + 16
-        let cx = max(est / 2, min(Self.width - est / 2, x(i) + barWidth / 2))
-        let top = Self.top - CGFloat(min(48, d.height)) - 2
+        // Measured, not guessed, so the edge clamp uses the real width.
+        let est = ceil((d.tooltip as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width) + 16
+        // The chart may draw into the 28 pt above it (inside the popover), never past its sides.
+        let c = TooltipPlacement.center(anchorX: x(i) + barWidth / 2, anchorTop: Self.top - CGFloat(min(48, d.height)),
+                                        size: CGSize(width: est, height: 22),
+                                        bounds: CGRect(x: 0, y: -28, width: Self.width, height: 56 + 28))
         return Text(d.tooltip)
             .font(.system(size: 11))
             .foregroundStyle(t.primary)
@@ -141,7 +145,7 @@ struct DaysChart: View {
             .padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 6).fill(t.dark ? Color(hex: 0x323232) : Color.white)
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 2))
-            .position(x: cx, y: max(-14, top - 14))
+            .position(x: c.x, y: c.y)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

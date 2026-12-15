@@ -43,6 +43,12 @@ struct MonthView: View {
     @State private var selected: String?
     @State private var showTable = false
 
+    /// `selectedAt`: test aid, opens with that day's tooltip showing.
+    init(model: AppModel, selectedAt: String? = nil) {
+        self.model = model
+        _selected = State(initialValue: selectedAt)
+    }
+
     var points: [DayPoint] { model.series }
 
     var body: some View {
@@ -98,7 +104,10 @@ struct MonthView: View {
             if let s = selected, let p = points.first(where: { $0.date == s }) {
                 RuleMark(x: .value("Day", p.date))
                     .foregroundStyle(Color.secondary.opacity(0.35))
-                    .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) { tooltip(p) }
+                    // Fit on both axes, so the tooltip moves down into the chart instead of being cut
+                    // off at its top, and sideways at the first and last day.
+                    .annotation(position: .top, alignment: .center, spacing: 4,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) { tooltip(p) }
             }
         }
         .chartXScale(domain: points.map(\.date))
@@ -125,7 +134,10 @@ struct MonthView: View {
             if !p.isWorkday { Text("Day off").font(.caption) }
         }
         .padding(8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+        // Opaque, so axis labels never show through when the tooltip is fitted over them.
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.5))
     }
 
     var dayTable: some View {

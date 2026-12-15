@@ -27,6 +27,28 @@ enum Snapshot {
             UserDefaults.standard.set(true, forKey: "loggedCostExpanded")
             host(PopoverView(model: model).fixedSize(), width: 340, dark: false, to: "\(dir)/\(tag)popover-logged-light.png")
             UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            if Env.all["TAKTI_SNAPSHOT_TIPS"] == "1" {
+                // Tooltips at the edges: first and last day, the tallest day, a day off.
+                let pts = model.series
+                var picks: [(String, String)] = []
+                if let f = pts.first { picks.append(("first", f.date)) }
+                if let l = pts.last { picks.append(("last", l.date)) }
+                if let t = pts.max(by: { $0.dollars < $1.dollars }) { picks.append(("tallest", t.date)) }
+                if let o = pts.first(where: { !$0.isWorkday && $0.dollars > 0 }) ?? pts.first(where: { !$0.isWorkday }) { picks.append(("dayoff", o.date)) }
+                let days = model.chart?.days ?? []
+                var tips: [(String, Int)] = [("first", 0), ("last", max(0, days.count - 1))]
+                if let t = days.indices.max(by: { days[$0].height < days[$1].height }) { tips.append(("tallest", t)) }
+                for dark in [false, true] {
+                    let mode = dark ? "dark" : "light"
+                    for (name, date) in picks {
+                        host(MonthView(model: model, selectedAt: date).content.padding(16), width: 820, height: 720, dark: dark,
+                             to: "\(dir)/\(tag)month-tip-\(name)-\(mode).png")
+                    }
+                    for (name, i) in tips {
+                        host(PopoverView(model: model, tipAt: i).fixedSize(), width: 340, dark: dark, to: "\(dir)/\(tag)popover-tip-\(name)-\(mode).png")
+                    }
+                }
+            }
             if Env.all["TAKTI_SNAPSHOT_DETAILS"] == "1" {
                 for dark in [false, true] {
                     let mode = dark ? "dark" : "light"
