@@ -254,7 +254,7 @@ struct PopoverView: View {
             }
             Button("Details\u{2026}") {
                 openWindow(id: "details")
-                NSApp.activate(ignoringOtherApps: true)
+                DetailsFront.bring()
             }
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }

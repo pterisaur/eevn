@@ -137,9 +137,22 @@ final class PanelController: NSObject {
             b.sendAction(on: [.leftMouseDown, .rightMouseDown])
             b.imagePosition = .imageLeft
         }
+        item.autosaveName = "takti-status"
         updateItem()
         sink = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateItem() }
+        }
+        DispatchQueue.main.async { [weak self] in self?.hideOtherItems() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.hideOtherItems() }
+    }
+
+    /// Takti shows one item: any other status item in this process (the never-inserted
+    /// MenuBarExtra's, which saved visibility from an older build can bring back) is hidden.
+    func hideOtherItems() {
+        for w in NSApp.windows where String(describing: type(of: w)).contains("StatusBarWindow") {
+            guard w.responds(to: NSSelectorFromString("statusItem")),
+                  let s = w.value(forKey: "statusItem") as? NSStatusItem, s !== item, s.isVisible else { continue }
+            s.isVisible = false
         }
     }
 
@@ -268,5 +281,26 @@ final class PanelController: NSObject {
         observers = []
         distributed.forEach { DistributedNotificationCenter.default().removeObserver($0) }
         distributed = []
+    }
+}
+
+/// Brings the Details window in front. The menu bar panel never activates Takti, and since
+/// macOS 14 an app that is not active may not take focus on its own, so the window is also
+/// ordered to the front directly, then made key.
+@MainActor
+enum DetailsFront {
+    static func window() -> NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("details") == true && $0.isVisible }
+    }
+
+    static func bring() {
+        NSApp.activate()
+        for delay in [0.0, 0.15, 0.4] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard let w = window() else { return }
+                w.orderFrontRegardless()
+                w.makeKey()
+            }
+        }
     }
 }

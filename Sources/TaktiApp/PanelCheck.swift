@@ -23,7 +23,19 @@ enum PanelCheck {
                 write()
             }
             func note(_ s: String) { lines.append("     \(s)"); write() }
-            let details: () -> Bool = { NSApp.windows.contains { $0.isVisible && $0.frame.width >= 1000 } }
+            let details: () -> Bool = { DetailsFront.window() != nil }
+
+            // Another Takti may be running (the installed one): the check still runs, in this
+            // process only. It shares settings with it, so the one setting the check changes
+            // (Logged cost expanded) is put back at the end.
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: Brand.bundleID)
+                .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+            if !others.isEmpty { note("another \(Brand.name) is running (pid \(others.map { String($0.processIdentifier) }.joined(separator: ", "))); checking this copy only") }
+            let expandedBefore = UserDefaults.standard.object(forKey: "loggedCostExpanded")
+            func restore() {
+                if let v = expandedBefore { UserDefaults.standard.set(v, forKey: "loggedCostExpanded") }
+                else { UserDefaults.standard.removeObject(forKey: "loggedCostExpanded") }
+            }
 
             await UICheck.pause(1.5)
             d.model.recompute()
@@ -35,9 +47,11 @@ enum PanelCheck {
             let b = pc.item.button
             check(b?.image != nil && b?.title.isEmpty == false, "status item: mark and amount (\"\(b?.title ?? "")\")")
             check(b?.accessibilityLabel()?.hasPrefix("Claude budget") == true, "status item: VoiceOver label (\(b?.accessibilityLabel() ?? "none"))")
-            let others = NSApp.windows.filter { String(describing: type(of: $0)).contains("StatusBar") }
-                .compactMap { $0.value(forKey: "statusItem") as? NSStatusItem }.filter { $0 !== pc.item && $0.isVisible }
-            check(others.isEmpty, "status item: Takti shows one item in the menu bar")
+            let items = NSApp.windows.filter { String(describing: type(of: $0)).contains("StatusBar") }
+                .compactMap { $0.value(forKey: "statusItem") as? NSStatusItem }
+            let extra = items.filter { $0 !== pc.item && $0.isVisible }
+            check(extra.isEmpty && pc.item.isVisible,
+                  "status item: this copy shows one item in the menu bar (\(items.count) made, \(extra.count) extra visible)")
             guard let (r, vis) = pc.anchor() else { check(false, "status item: has a screen frame"); write(); NSApp.terminate(nil); return }
             note("status item \(r), its screen's visible frame \(vis)")
 
@@ -48,7 +62,9 @@ enum PanelCheck {
             check(pc.state == .open && p.isVisible && p.isKeyWindow, "open: icon opens the panel, and it takes the keyboard")
             let content = p.convertToScreen(p.clip.frame)
             let want = PanelGeometry.contentFrame(anchor: r, size: content.size, visible: vis)
-            check(abs(content.minX - want.minX) < 0.5 && abs(content.maxY - want.maxY) < 0.5, "open: placed under the item on its screen (content \(content))")
+            // Window frames land on whole points, so up to 1 pt off the exact math.
+            check(abs(content.minX - want.minX) <= 1 && abs(content.maxY - want.maxY) <= 1,
+                  "open: placed under the item on its screen (content \(content), expected \(want))")
             check(vis.insetBy(dx: -0.5, dy: -0.5).contains(content), "open: inside the screen's visible frame")
             check(content.width == PanelChrome.width, "open: 340 pt wide")
             check(p.level == .popUpMenu && p.collectionBehavior.contains(.canJoinAllSpaces) && p.collectionBehavior.contains(.fullScreenAuxiliary),
@@ -130,13 +146,18 @@ enum PanelCheck {
                     }
                     await UICheck.pause(0.1)
                 }
-                for _ in 0..<10 where !details() { await UICheck.pause(0.3) }
+                for _ in 0..<10 where !(details() && DetailsFront.window()?.isKeyWindow == true) { await UICheck.pause(0.3) }
+                let w = DetailsFront.window()
+                note("windows: " + NSApp.windows.filter(\.isVisible).map { "\($0.identifier?.rawValue ?? String(describing: type(of: $0)))\($0.isKeyWindow ? " (key)" : "")" }.joined(separator: ", "))
                 check(details(), "Details button opens the Details window")
+                check(w?.isKeyWindow == true && (w?.occlusionState.contains(.visible) ?? false || NSApp.isActive),
+                      "Details window is in front and takes the keyboard (app active \(NSApp.isActive))")
                 check(pc.state == .closed && !p.isVisible, "close: Details window comes forward")
             } else {
                 check(false, "Details button found")
             }
             check(NSApp.isRunning, "app keeps running with the panel closed")
+            restore()
             lines.append(failures == 0 ? "result: pass" : "result: fail (\(failures))")
             write()
             NSApp.terminate(nil)
