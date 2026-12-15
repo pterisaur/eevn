@@ -126,7 +126,7 @@ public enum StatusBuilder {
                                        holidayCalendar: settings.holidayCalendarID)
         guard let r = file.reading else {
             var d = Display.empty
-            d.noteLines = ["\(Brand.name) reads your cap from Claude Code\u{2019}s sign-in."]
+            d.noteLines = ["\(Brand.name) reads your monthly cap from Claude Code\u{2019}s sign-in."]
             let resets = Reading(takenAt: now, usedDollars: 0, limitDollars: 0, source: "").cycleResetsAt
             let n = cal.cycleWorkdays(resetsAt: resets)?.count ?? 0
             d.caption = "\(n) workdays this month \u{00B7} height is each day\u{2019}s share"
@@ -134,7 +134,7 @@ public enum StatusBuilder {
             d.notice = "Open Claude Code once on this Mac, then press Refresh. macOS will ask to allow access to the Claude Code sign-in."
             return Status(app: Brand.name, version: Brand.version, generatedAt: now, state: "noData", stale: true,
                           lastError: file.fetch.lastError, menuText: "\u{2013}", reading: nil, today: nil, plan: nil,
-                          display: d, line: "Claude budget: no cap reading yet (is \(Brand.name).app running?)", row: nil,
+                          display: d, line: "Claude budget: no monthly cap reading yet (is \(Brand.name).app running?)", row: nil,
                           settings: info)
         }
         let resets = r.cycleResetsAt
@@ -260,8 +260,8 @@ public struct Words: Sendable {
         if p.capUsedUp {
             d.headline = "$0 left this month"
             let over = Rounded.whole(r.usedDollars) - Rounded.whole(r.limitDollars)
-            d.paceLines = ["\(Money.whole(over)) over the \(Money.whole(Rounded.whole(r.limitDollars))) cap \u{00B7} resets \(d.resets)"]
-            d.todayLabel = "Today \u{00B7} cap used up"
+            d.paceLines = ["\(Money.whole(over)) over the \(Money.whole(Rounded.whole(r.limitDollars))) monthly cap \u{00B7} resets \(d.resets)"]
+            d.todayLabel = "Today \u{00B7} monthly cap used up"
         } else if p.beforeFirstWorkday, let next = nextWorkday {
             let share = Money.whole(Rounded.whole(p.share))
             d.headline = "\(share) on \(Fmt.day(next))"

@@ -297,9 +297,45 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(m1.scale, before.allowance!, accuracy: 1e-9)
         XCTAssertEqual(m2.scale, 2.5 * Self.share, accuracy: 1e-9)
         XCTAssertEqual(m1.days[12].height, 48, accuracy: 1e-9)
-        // The even-share line moves to the new bar tops.
-        XCTAssertEqual(m2.lineHeight, (800.0 / 11) / m2.scale * 48, accuracy: 1e-9)
-        XCTAssertEqual(m2.days.last!.height, m2.lineHeight, accuracy: 1e-9)
+        // The even-share line stays on the original share; the re-paced future bars sit above it.
+        XCTAssertEqual(m2.lineHeight, Self.share / m2.scale * 48, accuracy: 1e-9)
+        XCTAssertEqual(m2.days.last!.height, (800.0 / 11) / m2.scale * 48, accuracy: 1e-9)
+    }
+
+    /// Only recalculating the plan itself (a change of workdays) moves the line, never a re-pace.
+    /// A re-pace keeps the line's dollars and every past bar's color; a day off moves the line.
+    func testRepaceNeverMovesTheLineOrRecolorsBars() {
+        let series = zip(Self.dec.prefix(12), [30.0, 41, 25, 38, 44, 29, 35, 40, 33, 3, 47, 120]).map {
+            DayPoint(date: $0.0, dollars: $0.1, allowance: nil, isWorkday: true, estimated: false, isToday: false)
+        }
+        let b = Baseline(date: Self.dec[12], spendBefore: 450, resetsAt: Self.jan1, setAt: Self.now)
+        for (before, after) in [(plan(before: 450, spent: 10), Plan.compute(PlanInputs(
+            cap: 1250, workdays: Self.dec, today: Self.dec[12], dayFraction: 0.5,
+            spendBeforeToday: 450, spendNow: 460, baseline: b))), (plan(before: 600, spent: 10), Plan.compute(PlanInputs(
+            cap: 1250, workdays: Self.dec, today: Self.dec[12], dayFraction: 0.5, spendBeforeToday: 600, spendNow: 610,
+            baseline: Baseline(date: Self.dec[12], spendBefore: 600, resetsAt: Self.jan1, setAt: Self.now))))] {
+            XCTAssertNotEqual(before.share, after.share, accuracy: 0.01)
+            XCTAssertEqual(before.originalShare, after.originalShare)
+            let m1 = ChartModel.build(plan: before, series: series)
+            let m2 = ChartModel.build(plan: after, series: series)
+            // The line's dollar value is the same before and after.
+            XCTAssertEqual(m1.lineHeight / 48 * m1.scale, m2.lineHeight / 48 * m2.scale, accuracy: 1e-9)
+            XCTAssertEqual(m2.lineHeight / 48 * m2.scale, Self.share, accuracy: 1e-9)
+            // Past bars and today keep their colors, light and dark.
+            for dark in [false, true] {
+                let c1 = m1.days.filter { $0.kind != .future }.map { Palette.bar(height: $0.colorHeight, line: m1.colorLine, dark: dark) }
+                let c2 = m2.days.filter { $0.kind != .future }.map { Palette.bar(height: $0.colorHeight, line: m2.colorLine, dark: dark) }
+                XCTAssertEqual(c1, c2)
+            }
+        }
+        // Adding a day off spreads the cap over fewer workdays, so the line moves up.
+        let fewer = Array(Self.dec.dropLast())
+        let off = Plan.compute(PlanInputs(cap: 1250, workdays: fewer, today: Self.dec[12], dayFraction: 0.5,
+                                          spendBeforeToday: 600, spendNow: 610))
+        let m3 = ChartModel.build(plan: off, series: series)
+        XCTAssertEqual(off.originalShare, 1250.0 / Double(fewer.count), accuracy: 1e-9)
+        XCTAssertEqual(m3.lineHeight / 48 * m3.scale, 1250.0 / Double(fewer.count), accuracy: 1e-9)
+        XCTAssertGreaterThan(off.originalShare, Self.share)
     }
 }
 
@@ -397,8 +433,8 @@ final class EngineFlowTests: XCTestCase {
         let s = engine.status(now: d("2026-12-17T19:30:00Z"), write: false)
         XCTAssertEqual(s.state, "capUsedUp")
         XCTAssertEqual(s.display.headline, "$0 left this month")
-        XCTAssertEqual(s.display.paceLines, ["$40 over the $1,250 cap \u{00B7} resets Dec 31 at 5 PM"])
-        XCTAssertEqual(s.display.todayLabel, "Today \u{00B7} cap used up")
+        XCTAssertEqual(s.display.paceLines, ["$40 over the $1,250 monthly cap \u{00B7} resets Dec 31 at 5 PM"])
+        XCTAssertEqual(s.display.todayLabel, "Today \u{00B7} monthly cap used up")
         XCTAssertEqual(s.line, "\u{1F534} Claude budget: monthly cap used up, $40 over \u{00B7} resets Dec 31 at 5 PM")
         XCTAssertNil(s.row)
     }

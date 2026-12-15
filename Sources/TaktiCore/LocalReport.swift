@@ -24,6 +24,8 @@ public struct LocalReport: Codable, Equatable, Sendable {
     public var tokens: [String: Tokens]?
     /// Models the scan found but has no published price for, so their dollars are left out.
     public var unpricedModels: [String]? = nil
+    /// This cycle's dollars by where the work ran: "Claude Code" and "Cowork".
+    public var sources: [Item]? = nil
 
     public struct Tokens: Codable, Equatable, Sendable {
         public var input: Double = 0

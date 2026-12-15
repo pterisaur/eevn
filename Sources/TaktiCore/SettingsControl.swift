@@ -65,6 +65,20 @@ public struct LoginItemState: Codable, Equatable, Sendable {
 
     public var needsApproval: Bool { status == Self.requiresApproval }
 
+    public enum Action: Equatable, Sendable { case register, unregister, none }
+
+    /// What the app does to make macOS match the setting, run on launch and after every
+    /// settings change. On: register unless macOS already has it (enabled) or is waiting for
+    /// the person's approval (requiresApproval); notFound and notRegistered both register,
+    /// so a status that lags a fresh install is retried instead of kept. Off: unregister
+    /// anything macOS still holds. Unset (never chosen): leave macOS alone.
+    public static func action(want: Bool?, status: String) -> Action {
+        guard let want else { return .none }
+        let held = status == enabled || status == requiresApproval
+        if want { return held ? .none : .register }
+        return held ? .unregister : .none
+    }
+
     /// The one-line pointer the popover shows while macOS waits for approval.
     public static let approvalHint = "Open at login is waiting for approval in System Settings > General > Login Items."
 }

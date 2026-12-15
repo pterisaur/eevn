@@ -192,7 +192,7 @@ enum UICheck {
     }
 }
 
-private func allViews(_ v: NSView?) -> [NSView] {
+func allViews(_ v: NSView?) -> [NSView] {
     guard let v else { return [] }
     return [v] + v.subviews.flatMap { allViews($0) }
 }

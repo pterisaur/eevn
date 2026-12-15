@@ -50,7 +50,7 @@ struct PopoverView: View {
         .frame(width: 340, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .background(t.background)
-        .background(PopoverWindowFitter(height: loggedExpanded ? 1 : 0))
+        .background(GeometryReader { g in PopoverWindowFitter(height: g.size.height) })
     }
 
     // MARK: Headline
@@ -168,16 +168,24 @@ struct PopoverView: View {
 
             if loggedExpanded {
                 VStack(alignment: .leading, spacing: 8) {
-                    row("Today", Money.whole(Rounded.whole(lc?.today ?? 0)))
-                    row(lc?.last30Label ?? "Last 30 days", Money.whole(Rounded.whole(lc?.last30 ?? 0)))
-                    ForEach(lc?.models ?? [], id: \.name) { m in
-                        row(m.name, "\(Money.whole(Rounded.whole(m.dollars))) \u{00B7} \(Int((m.share * 100).rounded()))%")
+                    if lc?.localEmpty != true {
+                        row("Today", Money.whole(Rounded.whole(lc?.today ?? 0)))
+                        row(lc?.last30Label ?? "Last 30 days", Money.whole(Rounded.whole(lc?.last30 ?? 0)))
+                        ForEach(lc?.models ?? [], id: \.name) { m in
+                            row(m.name, "\(Money.whole(Rounded.whole(m.dollars))) \u{00B7} \(Int((m.share * 100).rounded()))%")
+                        }
+                        ForEach(lc?.sources ?? [], id: \.name) { s in
+                            row("\(s.name) this cycle", Money.whole(Rounded.whole(s.dollars)))
+                        }
+                    }
+                    if let o = lc?.other {
+                        row(LoggedCost.otherLabel, Money.whole(Rounded.whole(o)))
                     }
                     if let u = lc?.unpricedDetail {
                         Text(LoggedCost.unpricedNote).font(.system(size: 11)).foregroundStyle(t.secondary)
                             .help(u).accessibilityLabel("Some models unpriced. \(u)")
                     }
-                    Text("Estimated from Claude Code\u{2019}s logs on this Mac. The cap is the real figure.")
+                    Text("Estimated from Claude Code and Cowork logs on this Mac. Other is Cap used minus what they show.")
                         .font(.system(size: 11)).foregroundStyle(t.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -302,20 +310,29 @@ struct TodayBar: View {
 /// fixed under the menu bar. Without it, expanding "Logged cost" moved the content down
 /// inside a window that had not grown yet, and collapsing left blank space below.
 struct PopoverWindowFitter: NSViewRepresentable {
-    /// Changes whenever the content's height may change, so SwiftUI calls update.
-    let height: Int
+    /// The content's measured height (a GeometryReader behind the content), so every change
+    /// of height, from any cause, refits the window.
+    let height: CGFloat
 
     func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ v: NSView, context: Context) {
-        DispatchQueue.main.async { Self.fit(v.window) }
+        let h = height
+        // Once now and once after the panel's own layout pass, which can put the old size back.
+        DispatchQueue.main.async { Self.fit(v.window, height: h) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { Self.fit(v.window, height: h) }
     }
 
-    @MainActor static func fit(_ window: NSWindow?) {
+    @MainActor static func fit(_ window: NSWindow?, height measured: CGFloat? = nil) {
         guard let w = window, let content = w.contentView else { return }
         content.layoutSubtreeIfNeeded()
-        let h = content.fittingSize.height
-        guard h > 1, abs(w.frame.height - h) > 0.5 else { return }
+        let h = measured ?? content.fittingSize.height
+        guard h > 1 else { return }
+        // No minimum or maximum height may hold the window at an earlier size.
+        w.minSize = NSSize(width: w.minSize.width, height: 0)
+        w.contentMinSize = NSSize(width: w.contentMinSize.width, height: 0)
+        w.contentMaxSize = NSSize(width: w.contentMaxSize.width, height: CGFloat.greatestFiniteMagnitude)
+        guard abs(w.frame.height - h) > 0.5 else { return }
         var f = w.frame
         let top = f.maxY
         f.size.height = h

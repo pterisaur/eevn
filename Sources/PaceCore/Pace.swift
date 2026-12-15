@@ -359,6 +359,16 @@ public enum Heights {
         max(minimum, dollars / scale * top)
     }
 
+    /// The height a bar's color is read from: its dollars on a fixed scale set by the month's
+    /// original even share alone (2.5x that share at the top). A re-pace, a carryover or a tall
+    /// today column changes the drawn scale, never this one, so it never recolors a bar.
+    public static func colorHeight(_ dollars: Double, originalShare: Double) -> Double {
+        height(dollars, scale: max(shareMultiple * originalShare, 0.01))
+    }
+
+    /// The even-share line on that fixed color scale (19.2 pt).
+    public static let colorLine = top / shareMultiple
+
     /// A future day's height: its budget on the same scale; an empty day is a 1 pt line.
     public static func futureHeight(_ dollars: Double, scale: Double) -> Double {
         dollars <= 0.005 ? emptyFuture : max(minimum, dollars / scale * top)

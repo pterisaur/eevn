@@ -55,6 +55,16 @@ enum Snapshot {
                     host(MonthView(model: model).content.padding(16), width: 820, height: 720, dark: dark, to: "\(dir)/\(tag)month-\(mode).png")
                     host(SettingsView(model: model), width: 700, height: 940, dark: dark, to: "\(dir)/\(tag)settings-\(mode).png")
                 }
+                // The whole Details window at its minimum width and a wide one (x-axis labels).
+                for (name, w) in [("min", 1000.0), ("wide", 1600.0)] {
+                    hostWindow(model, tab: 0, width: w, height: 700, dark: false, to: "\(dir)/\(tag)details-\(name)-light.png")
+                }
+                // Every tab in a real titled window, with its title bar, light and dark.
+                for dark in [false, true] {
+                    for (i, name) in ["month", "daysoff", "settings", "changes"].enumerated() {
+                        hostWindow(model, tab: i, width: 1130, height: 700, dark: dark, to: "\(dir)/\(tag)window-\(name)-\(dark ? "dark" : "light").png")
+                    }
+                }
                 DaysOffFixture.write(model)
                 let states: [(String, String, String?, String?, String?)] = [
                     ("normal", "1", "2026-12-25", nil, nil), ("range", "1", nil, "2026-12-21", "2026-12-23"),
@@ -70,12 +80,41 @@ enum Snapshot {
                              dark: dark, to: "\(dir)/\(tag)daysoff-\(name)-\(mode).png")
                     }
                 }
+                // The real window's Days off tab with the normal fixture calendars.
+                DaysOffFixture.feedFailed(model, false)
+                model.loadFixtureCalendars("1")
+                for dark in [false, true] {
+                    hostWindow(model, tab: 1, width: 1130, height: 700, dark: dark, to: "\(dir)/\(tag)window-daysoff-\(dark ? "dark" : "light").png")
+                }
                 let add = AddFeedForm(model: model, role: .holidays) {}.frame(width: 350).padding(20)
                 host(add, width: 391, dark: false, to: "\(dir)/\(tag)daysoff-addfeed-light.png")
                 host(add, width: 391, dark: true, to: "\(dir)/\(tag)daysoff-addfeed-dark.png")
             }
             NSApp.terminate(nil)
         }
+    }
+
+    /// The Details window as the app shows it: a titled window whose toolbar and title come
+    /// from the SwiftUI view (scene bridging), drawn with its title bar.
+    static func hostWindow(_ model: AppModel, tab: Int, width: CGFloat, height: CGFloat, dark: Bool, to path: String) {
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let hc = NSHostingController(rootView: DetailsWindow(model: model, tab: tab))
+        hc.sceneBridgingOptions = [.toolbars, .title]
+        let w = NSWindow(contentViewController: hc)
+        w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        w.toolbarStyle = .unified
+        w.titleVisibility = .hidden
+        w.appearance = appearance
+        w.setContentSize(NSSize(width: width, height: height))
+        w.setFrameOrigin(NSPoint(x: -8000, y: -8000))
+        w.orderFrontRegardless()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        guard let frame = w.contentView?.superview else { return }
+        frame.layoutSubtreeIfNeeded()
+        guard let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+        frame.cacheDisplay(in: frame.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        w.orderOut(nil)
     }
 
     /// Renders inside a real offscreen window with the chosen appearance, so AppKit-backed

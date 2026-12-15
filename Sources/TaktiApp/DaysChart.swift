@@ -88,7 +88,7 @@ struct DaysChart: View {
         switch d.kind {
         case .past:
             RoundedRectangle(cornerRadius: 2)
-                .fill(t.bar(height: d.colorHeight, line: model.lineHeight))
+                .fill(t.bar(height: d.colorHeight, line: model.colorLine))
                 .overlay(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(lift ? 0.12 : 0)))
                 .frame(height: CGFloat(min(48, d.height)))
         case .future:
@@ -120,7 +120,7 @@ struct DaysChart: View {
                 }
                 .frame(height: h, alignment: .bottom)
             }
-            t.bar(height: d.colorHeight, line: model.lineHeight).frame(height: min(fill, h))
+            t.bar(height: d.colorHeight, line: model.colorLine).frame(height: min(fill, h))
             Color.white.opacity(lift ? 0.12 : 0)
         }
         .frame(height: h, alignment: .bottom)

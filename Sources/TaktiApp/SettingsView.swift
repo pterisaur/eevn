@@ -97,6 +97,7 @@ struct SettingsView: View {
                 group("Connection") {
                     VStack(spacing: 6) {
                         ConnectionRow("Source", connection.source)
+                            .help(Redact.addresses(model.status.diagnostics ?? ""))
                         ConnectionRow("Sign-in", connection.signIn)
                         ConnectionRow("Last request", connection.request)
                         if let e = model.status.lastError {
@@ -183,7 +184,8 @@ struct SettingsView: View {
             guard let r = d.range(of: pattern, options: .regularExpression) else { return nil }
             return String(d[r])
         }
-        let origin = match("Sign-in: [^;]*?(?=, expires)").map { String($0.dropFirst(9)) }
+        // Only when it was saved, as in the comp; the rest of the fetch details go in the tooltip.
+        let origin = match("saved [A-Z][a-z]{2} [0-9]{1,2}(, [0-9]{1,2}:[0-9]{2} ?[AP]M)?")
         // Claude Code renews its own sign-in whenever it runs; Takti only warns when the
         // sign-in has actually expired and the readings have gone stale because of it.
         let expired = d.contains("expired, not sent") && model.status.stale
@@ -241,7 +243,7 @@ struct ConnectionRow: View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).foregroundStyle(.secondary)
             Spacer(minLength: 12)
-            Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
+            Text(value).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
         }
         .font(.system(size: 12))
         .accessibilityElement(children: .combine)

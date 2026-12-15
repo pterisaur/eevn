@@ -26,6 +26,7 @@ struct TaktiApp: App {
         Window(Brand.name, id: "details") {
             DetailsWindow(model: model)
         }
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1130, height: 700)
     }
 }

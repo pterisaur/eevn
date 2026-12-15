@@ -14,7 +14,8 @@ public struct ChartDay: Identifiable, Equatable, Sendable {
     public var shareHeight: Double
     /// Today: how far the spend fills the column from the bottom, in points.
     public var fillHeight: Double
-    /// The height the color is taken from (today: its spend so far).
+    /// The height the color is taken from, on the fixed color scale (today: its spend so far).
+    /// Compare it with `ChartModel.colorLine`, never with the drawn line.
     public var colorHeight: Double
     public var dollars: Double
     public var estimated: Bool
@@ -28,8 +29,11 @@ public struct ChartModel: Equatable, Sendable {
     public var days: [ChartDay]
     /// Dollars at the chart top (48 pt).
     public var scale: Double
-    /// The even-share line's height in points.
+    /// The even-share line's height in points: the month's original plan share (cap / workdays,
+    /// half days counted). A re-pace never moves it; only a change of workdays does.
     public var lineHeight: Double
+    /// The even-share line on the fixed color scale; bar colors are read against it.
+    public var colorLine: Double = Heights.colorLine
 
     /// Arrow-key movement between days: from the current day (today when none is
     /// selected), one step left or right, stopping at the first and last day.
@@ -53,7 +57,8 @@ public struct ChartModel: Equatable, Sendable {
         let todayTop = p.isWorkday ? max(p.allowance ?? 0, p.spentToday) : 0
         let scale = Heights.scale(originalShare: p.originalShare, pastSpends: past.map { $0.1?.dollars ?? 0 }, today: todayTop)
         let h = { (d: Double) in Heights.height(d, scale: scale) }
-        let line = p.share / scale * Heights.top
+        let line = p.originalShare / scale * Heights.top
+        let ch = { (d: Double) in Heights.colorHeight(d, originalShare: p.originalShare) }
         var out: [ChartDay] = []
 
         for (d, pt) in past {
@@ -66,7 +71,8 @@ public struct ChartModel: Equatable, Sendable {
             else if est { tip = "\(Fmt.day(d)) \u{00B7} \(Money.whole(Rounded.whole(dollars))) (est.)" }
             else { tip = "\(Fmt.day(d)) \u{00B7} \(Money.full(dollars))" }
             let ht = none ? Heights.minimum : h(dollars)
-            out.append(ChartDay(date: d, kind: .past, height: ht, shareHeight: ht, fillHeight: ht, colorHeight: ht,
+            out.append(ChartDay(date: d, kind: .past, height: ht, shareHeight: ht, fillHeight: ht,
+                                colorHeight: none ? Heights.minimum : ch(dollars),
                                 dollars: dollars, estimated: est && !none, noReading: none, empty: false, tooltip: tip))
         }
 
@@ -78,7 +84,7 @@ public struct ChartModel: Equatable, Sendable {
             var tip = "\(Fmt.day(date)) \u{00B7} \(Money.whole(t.spent)) of \(Money.whole(t.allowance)) so far"
             if t.carry > 0 { tip = "\(Fmt.day(date)) \u{00B7} \(Money.whole(t.share)) + \(Money.whole(t.carry)) carried over" }
             out.append(ChartDay(date: date, kind: .today, height: column, shareHeight: share / scale * Heights.top,
-                                fillHeight: fill, colorHeight: h(spent), dollars: spent, estimated: false,
+                                fillHeight: fill, colorHeight: ch(spent), dollars: spent, estimated: false,
                                 noReading: false, empty: false, tooltip: tip))
         }
 
@@ -93,7 +99,7 @@ public struct ChartModel: Equatable, Sendable {
             else if budget < full - 0.005 {
                 tip = "\(Fmt.day(d)) \u{00B7} \(Money.whole(Rounded.whole(budget))) of \(shareW) left unless re-paced"
             } else { tip = "\(Fmt.day(d)) \u{00B7} \(shareW) plan" }
-            out.append(ChartDay(date: d, kind: .future, height: ht, shareHeight: ht, fillHeight: 0, colorHeight: ht,
+            out.append(ChartDay(date: d, kind: .future, height: ht, shareHeight: ht, fillHeight: 0, colorHeight: ch(budget),
                                 dollars: budget, estimated: false, noReading: false, empty: budget <= 0.005, tooltip: tip))
         }
         return ChartModel(days: out, scale: scale, lineHeight: line)

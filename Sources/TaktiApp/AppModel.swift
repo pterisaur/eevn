@@ -122,6 +122,8 @@ final class AppModel: ObservableObject {
             // The UI check drives the app and quits.
         } else if smoke, Env.all["TAKTI_SNAPSHOT"] != nil {
             Snapshot.runIfRequested(self)
+        } else if smoke, let p = Env.all["TAKTI_POPLOG"] {
+            PopLog.start(p)
         } else {
             Task { await refresh() }
         }
@@ -171,10 +173,10 @@ final class AppModel: ObservableObject {
         series = engine.series(now: now)
         report = engine.localReport()
         chart = st.plan.map { ChartModel.build(plan: $0, series: series) }
-        if let rep = report, let r = st.reading {
+        if let r = st.reading {
             let cal = engine.calendar(now: now)
-            loggedCost = LoggedCost.build(report: rep, today: cal.clock(now).date,
-                                          cycleStart: cal.cycleFirstDate(resetsAt: r.resetsAt))
+            loggedCost = LoggedCost.build(report: report, today: cal.clock(now).date,
+                                          cycleStart: cal.cycleFirstDate(resetsAt: r.resetsAt), capUsed: r.usedDollars)
         } else {
             loggedCost = nil
         }
@@ -556,31 +558,53 @@ final class AppModel: ObservableObject {
     }
 
     /// Makes the login item match the setting. Only the app can register itself.
-    func applyOpenAtLogin() {
+    /// Makes macOS's login item match the setting (see `LoginItemState.action`). Runs on
+    /// launch and after every settings change. Right after an install macOS can report
+    /// notFound or refuse the first register, so a register that does not take is retried
+    /// a few times (3, 10, 30 and 90 seconds later) before the error is shown.
+    func applyOpenAtLogin(attempt: Int = 0) {
         guard !smoke else { return }
         defer { reportLoginItem() }
-        guard let want = settings.openAtLogin else { return }
-        let isOn = SMAppService.mainApp.status == .enabled
-        if want != isOn {
-            do {
-                if want { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            } catch {
-                lastActionError = "Couldn't change open at login: \(error.localizedDescription)"
+        loginRetry?.cancel()
+        let act = LoginItemState.action(want: settings.openAtLogin, status: Self.loginStatus())
+        var failure: Error?
+        do {
+            switch act {
+            case .register: try SMAppService.mainApp.register()
+            case .unregister: try SMAppService.mainApp.unregister()
+            case .none: break
             }
-        }
+        } catch { failure = error }
         openAtLogin = SMAppService.mainApp.status == .enabled
+        let still = LoginItemState.action(want: settings.openAtLogin, status: Self.loginStatus())
+        guard act == .register, still == .register else { return }
+        let waits: [UInt64] = [3, 10, 30, 90]
+        if attempt < waits.count {
+            loginRetry = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: waits[attempt] * 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                self?.applyOpenAtLogin(attempt: attempt + 1)
+            }
+        } else if let failure {
+            lastActionError = "Couldn't change open at login: \(failure.localizedDescription)"
+        }
+    }
+
+    private var loginRetry: Task<Void, Never>?
+
+    static func loginStatus() -> String {
+        switch SMAppService.mainApp.status {
+        case .enabled: return LoginItemState.enabled
+        case .requiresApproval: return LoginItemState.requiresApproval
+        case .notRegistered: return LoginItemState.notRegistered
+        case .notFound: return LoginItemState.notFound
+        @unknown default: return "unknown"
+        }
     }
 
     /// Writes macOS's login item status to login-item.json for the command line.
     func reportLoginItem() {
-        let s: String
-        switch SMAppService.mainApp.status {
-        case .enabled: s = LoginItemState.enabled
-        case .requiresApproval: s = LoginItemState.requiresApproval
-        case .notRegistered: s = LoginItemState.notRegistered
-        case .notFound: s = LoginItemState.notFound
-        @unknown default: s = "unknown"
-        }
+        let s = Self.loginStatus()
         let state = LoginItemState(status: s, at: Date())
         loginItem = state
         engine.saveLoginItem(state)

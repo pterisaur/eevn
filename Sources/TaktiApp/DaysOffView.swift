@@ -484,6 +484,7 @@ struct DaysOffSide: View {
     let today: String
     @Environment(\.colorScheme) private var scheme
     @State private var otherSources = false
+    @State private var allCalendars = false
     @State private var adding: CalendarFeed.Role?
     @State private var newWord: String?
     @State private var icsMatch = ""
@@ -573,7 +574,7 @@ struct DaysOffSide: View {
     var grantedBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             holidaysRow
-            ForEach(model.calendars.filter { !$0.isHolidays }) { c in
+            ForEach(shownCalendars) { c in
                 Toggle(isOn: Binding(get: { model.daysOffCalendarIDs.contains(c.id) }, set: { model.setReadsDaysOff(c.id, $0) })) {
                     HStack(spacing: 6) {
                         Text(c.title)
@@ -583,11 +584,29 @@ struct DaysOffSide: View {
                 }
                 .toggleStyle(.checkbox)
             }
+            if calendarList.count > Self.compactLimit {
+                Button(allCalendars ? "Show only calendars read" : "Choose from all \(calendarList.count) calendars\u{2026}") {
+                    allCalendars.toggle()
+                }
+                .buttonStyle(.link).font(.system(size: 12))
+            }
             feedList
             addFeedLink(.daysOff)
             keywordsBlock
             syncLine
         }
+    }
+
+    static let compactLimit = 6
+
+    var calendarList: [AppModel.CalendarChoice] { model.calendars.filter { !$0.isHolidays } }
+
+    /// All calendars when there are few (as in the comp); otherwise only the ones read,
+    /// until "Choose from all" is opened.
+    var shownCalendars: [AppModel.CalendarChoice] {
+        let all = calendarList
+        if all.count <= Self.compactLimit || allCalendars { return all }
+        return all.filter { model.daysOffCalendarIDs.contains($0.id) }
     }
 
     var holidaysRow: some View {

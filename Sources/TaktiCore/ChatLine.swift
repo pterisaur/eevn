@@ -102,12 +102,11 @@ public enum ChatLine {
         var out = ""
         if monthView(p) {
             let scale = Heights.scale(originalShare: p.originalShare, pastSpends: pastSpends)
-            let line = Heights.height(p.share, scale: scale)
             out += "\u{1B}[0mThis month "
             // Today's cell uses the displayed (rounded) dollars against the displayed share, as the Today row does.
             let todayShown = t.share > 0 ? Double(t.spent) / Double(t.share) * p.share : p.spentToday
             for s in pastSpends + [todayShown] {
-                out += esc(Palette.bar(height: Heights.height(s, scale: scale), line: line, dark: dark)) + "\u{2589}"
+                out += esc(Palette.bar(height: Heights.colorHeight(s, originalShare: p.originalShare), line: Heights.colorLine, dark: dark)) + "\u{2589}"
             }
             out += "\u{1B}[0;1m\u{2502}"
             let used = p.futureBudgets.filter { $0 <= 0.005 }.count

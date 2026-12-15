@@ -5,18 +5,72 @@ import SwiftUI
 
 struct DetailsWindow: View {
     @ObservedObject var model: AppModel
-    @State private var tab = 0
+    @State private var tab: Int
+
+    init(model: AppModel, tab: Int = 0) {
+        self.model = model
+        _tab = State(initialValue: tab)
+    }
+
+    static let tabs = ["This month", "Days off", "Settings", "Changes"]
 
     var body: some View {
-        TabView(selection: $tab) {
-            MonthView(model: model).padding(16).tabItem { Text("This month") }.tag(0)
-            DaysOffView(model: model).tabItem { Text("Days off") }.tag(1)
-            SettingsView(model: model).tabItem { Text("Settings") }.tag(2)
-            ChangesView(model: model).padding(16).tabItem { Text("Changes") }.tag(3)
-        }
-        .padding(.top, 8)
-        .frame(minWidth: 1000, minHeight: 600)
+        page
+            .frame(minWidth: 1000, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity, alignment: .topLeading)
+            .toolbar {
+                ToolbarItem(placement: .principal) { tabPicker }
+            }
+            .navigationTitle("")
+            .background(TitlebarName())
     }
+
+    /// The comp's tab strip: a segmented control in the title bar.
+    var tabPicker: some View {
+        Picker("Section", selection: $tab) {
+            ForEach(Self.tabs.indices, id: \.self) { i in Text(Self.tabs[i]).tag(i) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    @ViewBuilder var page: some View {
+        switch tab {
+        case 1: DaysOffView(model: model)
+        case 2: SettingsView(model: model)
+        case 3: ChangesView(model: model).padding(16)
+        default: MonthView(model: model).padding(16)
+        }
+    }
+}
+
+/// The app's name at the top right of the title bar, as in the comp (a trailing title bar
+/// accessory; toolbar items on macOS 14 cannot pin to the far right).
+struct TitlebarName: NSViewRepresentable {
+    final class Host: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let w = window, !w.titlebarAccessoryViewControllers.contains(where: { $0.identifier?.rawValue == "takti-name" }) else { return }
+            let label = NSTextField(labelWithString: Brand.name)
+            label.font = .systemFont(ofSize: 13)
+            label.textColor = .secondaryLabelColor
+            let size = label.fittingSize
+            // As tall as the title bar, so the name centers on the tab strip.
+            let barH = max(28, w.frame.height - w.contentLayoutRect.height)
+            let box = NSView(frame: NSRect(x: 0, y: 0, width: size.width + 20, height: barH))
+            label.frame = NSRect(x: 4, y: (barH - size.height) / 2, width: size.width, height: size.height)
+            label.autoresizingMask = [.minYMargin, .maxYMargin]
+            box.addSubview(label)
+            let vc = NSTitlebarAccessoryViewController()
+            vc.identifier = NSUserInterfaceItemIdentifier("takti-name")
+            vc.view = box
+            vc.layoutAttribute = .trailing
+            w.addTitlebarAccessoryViewController(vc)
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView { Host() }
+    func updateNSView(_ v: NSView, context: Context) {}
 }
 
 /// A label and a Semibold value with tabular figures.
@@ -42,6 +96,7 @@ struct MonthView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var selected: String?
     @State private var showTable = false
+    @State private var chartWidth: CGFloat = 900
 
     /// `selectedAt`: test aid, opens with that day's tooltip showing.
     init(model: AppModel, selectedAt: String? = nil) {
@@ -62,8 +117,12 @@ struct MonthView: View {
                 Spacer()
                 Toggle("Table", isOn: $showTable).toggleStyle(.switch).controlSize(.small)
             }
+            if model.status.reading != nil { let d = model.status.display
+                ValueRow(label: "Monthly cap", value: "\(d.capUsed) used \u{00B7} resets \(d.resets)")
+                    .frame(maxWidth: 420, alignment: .leading)
+            }
             if points.isEmpty {
-                Text("No cap reading yet.").foregroundStyle(.secondary)
+                Text("No monthly cap reading yet.").foregroundStyle(.secondary)
             } else if showTable {
                 dayTable
             } else {
@@ -78,11 +137,12 @@ struct MonthView: View {
         .padding(.vertical, 4)
     }
 
-    var lineDollars: Double { model.status.plan?.share ?? 0 }
+    /// The original plan share: a re-pace never moves the line or recolors a bar.
+    var lineDollars: Double { model.status.plan?.originalShare ?? 0 }
     var scale: Double { model.chart?.scale ?? 1 }
 
     func color(_ p: DayPoint) -> Color {
-        Theme(scheme).bar(height: Heights.height(p.dollars, scale: scale), line: Heights.height(lineDollars, scale: scale))
+        Theme(scheme).bar(height: Heights.colorHeight(p.dollars, originalShare: lineDollars), line: Heights.colorLine)
     }
 
     var chart: some View {
@@ -113,7 +173,7 @@ struct MonthView: View {
         .chartXScale(domain: points.map(\.date))
         .chartXSelection(value: $selected)
         .chartXAxis {
-            AxisMarks(values: points.map(\.date).enumerated().filter { $0.offset % 3 == 0 }.map(\.element)) { v in
+            AxisMarks(values: labeledDays) { v in
                 AxisValueLabel { if let d = v.as(String.self) { Text(shortDay(d)) } }
             }
         }
@@ -124,6 +184,9 @@ struct MonthView: View {
             }
         }
         .frame(height: 220)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { chartWidth = g.size.width }.onChange(of: g.size.width) { _, w in chartWidth = w }
+        })
         .accessibilityLabel("Daily Claude spend this month, colored against the even share")
     }
 
@@ -153,7 +216,9 @@ struct MonthView: View {
     @ViewBuilder var loggedCostCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Logged cost (est.)").font(.headline)
-            if let lc = model.loggedCost {
+            if let lc = model.loggedCost, lc.localEmpty, let o = lc.other {
+                ValueRow(label: LoggedCost.otherLabel, value: Money.full(o))
+            } else if let lc = model.loggedCost {
                 ValueRow(label: "Today", value: Money.full(lc.today))
                 ValueRow(label: lc.last30Label, value: Money.full(lc.last30))
                 if let u = lc.unpricedDetail {
@@ -163,6 +228,10 @@ struct MonthView: View {
                 ForEach(lc.models, id: \.name) { m in
                     ValueRow(label: m.name, value: "\(Money.full(m.dollars)) \u{00B7} \(Int((m.share * 100).rounded()))%")
                 }
+                ForEach(lc.sources, id: \.name) { s in
+                    ValueRow(label: "\(s.name) this cycle", value: Money.full(s.dollars))
+                }
+                if let o = lc.other { ValueRow(label: LoggedCost.otherLabel, value: Money.full(o)) }
                 if let t = lc.tokens {
                     Divider()
                     ValueRow(label: "Input tokens", value: Self.tokens(t.input))
@@ -173,7 +242,7 @@ struct MonthView: View {
             } else {
                 Text("No log scan yet.").foregroundStyle(.secondary).font(.callout)
             }
-            Text("Estimated from Claude Code\u{2019}s logs on this Mac. The cap is the real figure.")
+            Text("Estimated from Claude Code and Cowork logs on this Mac. Other is Monthly cap used minus what they show.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
@@ -195,10 +264,22 @@ struct MonthView: View {
                 ForEach(top + (rest > 0 ? [LocalReport.Item(name: "Other", dollars: rest)] : []), id: \.name) { i in
                     ValueRow(label: i.name, value: Money.full(i.dollars))
                 }
-                Text("Claude Code on this Mac only, so this will not add up to the cap.")
+                Text("Claude Code and Cowork on this Mac only, so it will not add up to Monthly cap used.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// The plot is the chart minus the y-axis labels (about 44 pt).
+    var axisStep: Int {
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let widest = points.map { (shortDay($0.date) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return AxisLabels.step(count: points.count, plotWidth: Double(chartWidth - 44), labelWidth: Double(widest))
+    }
+
+    var labeledDays: [String] {
+        let today = points.firstIndex { $0.isToday }
+        return AxisLabels.indices(count: points.count, step: axisStep, today: today).map { points[$0].date }
     }
 
     func shortDay(_ iso: String) -> String { String(iso.suffix(2)).replacingOccurrences(of: "^0", with: "", options: .regularExpression) }

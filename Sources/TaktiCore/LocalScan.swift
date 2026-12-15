@@ -1,7 +1,7 @@
 import Foundation
 
 /// Takti's own scan of Claude Code's transcripts (`~/.claude/projects/**/*.jsonl`), so the model and project
-/// breakdown no longer needs CodexBar installed. Month to date, this Mac only, Claude Code only.
+/// breakdown no longer needs CodexBar installed. Month to date, this Mac only: Claude Code and Cowork.
 ///
 /// Claude Code writes one transcript line per content block, and every line of a message repeats the same
 /// usage, so a message is counted once, by its `message.id`, across all files (a resumed session can copy
@@ -20,21 +20,55 @@ extension LocalReport {
         return utc.dateInterval(of: .month, for: now)!.start
     }
 
-    /// Cycle-to-date spend from transcripts, or nil when the folder is missing or holds no usage this cycle.
+    /// Cowork's transcripts: Claude Code-format JSONL under each local session's own `.claude/projects`
+    /// (`<acct>/<org>/local_<id>/.claude/projects` and `<acct>/<org>/agent/local_ditto_<id>/.claude/projects`).
+    /// The walker skips dot folders, so `.claude` is part of each root rather than reached by walking.
+    public static var coworkBase: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Claude/local-agent-mode-sessions")
+    }
+
+    public static func coworkRoots(base: URL = coworkBase) -> [URL] {
+        let fm = FileManager.default
+        func dirs(_ u: URL) -> [URL] {
+            ((try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+                .filter { !$0.lastPathComponent.hasPrefix(".") && (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+        }
+        var out: [URL] = []
+        for acct in dirs(base) {
+            for org in dirs(acct) {
+                var sessions = dirs(org).filter { $0.lastPathComponent.hasPrefix("local_") }
+                sessions += dirs(org.appendingPathComponent("agent")).filter { $0.lastPathComponent.hasPrefix("local_ditto_") }
+                for s in sessions {
+                    let p = s.appendingPathComponent(".claude/projects")
+                    if fm.fileExists(atPath: p.path) { out.append(p) }
+                }
+            }
+        }
+        return out
+    }
+
+    /// The label Cowork sessions get in the by-project list and the source split.
+    public static let coworkName = "Cowork"
+    public static let claudeCodeName = "Claude Code"
+
+    /// Cycle-to-date spend from transcripts, or nil when the folders are missing or hold no usage this cycle.
     /// Days are split in `timeZone` (Takti's setting). Use from the cycle's start up to the first local
     /// midnight after it (5 PM to midnight on the last day of the previous month in Denver) counts on the
     /// cycle's first date, the UTC date it starts on, as the daily series does.
-    public static func scan(root: URL = transcriptsRoot, now: Date = Date(), timeZone: TimeZone, cycleStart: Date) -> LocalReport? {
+    ///
+    /// A message is counted once by `message.id`, across every root. Its LAST, largest row wins: Claude
+    /// Code repeats identical usage on each line, while Cowork rewrites the message as it streams and
+    /// only the final row carries the full `output_tokens`. Only usage fields, the model, the id, the
+    /// timestamp and the working folder are read, never message text.
+    public static func scan(root: URL = transcriptsRoot, coworkRoots extra: [URL]? = nil, now: Date = Date(),
+                            timeZone: TimeZone, cycleStart: Date) -> LocalReport? {
         let fm = FileManager.default
-        let root = root.resolvingSymlinksInPath()
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let monthStart = cycleStart
         let firstDate = ISO8601DateFormatter.dateOnly.string(from: cycleStart)
-        guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
-                                         options: []) else { return nil }
-        // Not .skipsHiddenFiles: Claude Code marks most project folders with the Finder hidden flag,
-        // and that option skips those too (on one Mac it left out 27 of 34 folders). Only dot names are skipped.
+        let roots = [(root.resolvingSymlinksInPath(), false)] + (extra ?? coworkRoots()).map { ($0.resolvingSymlinksInPath(), true) }
 
         let day = DateFormatter()
         day.calendar = calendar
@@ -45,63 +79,75 @@ extension LocalReport {
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let isoPlain = ISO8601DateFormatter()
 
-        var seen = Set<String>()
+        struct Row {
+            var when: Date, model: String, input, output, read, written, w1h: Double
+            var project: String, cowork: Bool
+        }
+        var rows: [String: Row] = [:]
+        let marker = Data("\"usage\"".utf8)
+
+        for (base, cowork) in roots {
+            // Not .skipsHiddenFiles: Claude Code marks most project folders with the Finder hidden flag,
+            // and that option skips those too (on one Mac it left out 27 of 34 folders). Only dot names are skipped.
+            guard let walker = fm.enumerator(at: base, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
+                                             options: []) else { continue }
+            for case let url as URL in walker {
+                if url.lastPathComponent.hasPrefix(".") {
+                    // skipDescendants only on a folder: called after a file such as .DS_Store it skips the
+                    // rest of the folder being walked.
+                    if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { walker.skipDescendants() }
+                    continue
+                }
+                guard url.pathExtension == "jsonl" else { continue }
+                let vals = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                if let m = vals?.contentModificationDate, m < monthStart { continue }
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
+                let folder = url.deletingLastPathComponent().lastPathComponent
+                for slice in data.split(separator: 10) {
+                    let line = Data(slice)
+                    guard line.range(of: marker) != nil,
+                          let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                          let msg = obj["message"] as? [String: Any],
+                          let id = msg["id"] as? String,
+                          let model = msg["model"] as? String, model != "<synthetic>",
+                          let usage = msg["usage"] as? [String: Any],
+                          let stamp = obj["timestamp"] as? String,
+                          let when = iso.date(from: stamp) ?? isoPlain.date(from: stamp),
+                          when >= monthStart, when <= now else { continue }
+                    let output = OAuthUsage.num(usage["output_tokens"]) ?? 0
+                    if let old = rows[id], old.output > output { continue }
+                    var w1h = 0.0
+                    if let cc = usage["cache_creation"] as? [String: Any] { w1h = OAuthUsage.num(cc["ephemeral_1h_input_tokens"]) ?? 0 }
+                    let isCowork = cowork || (obj["entrypoint"] as? String) == "local-agent"
+                    let project = isCowork ? coworkName : ((obj["cwd"] as? String).map { ($0 as NSString).lastPathComponent } ?? folder)
+                    rows[id] = Row(when: rows[id]?.when ?? when, model: model,
+                                   input: OAuthUsage.num(usage["input_tokens"]) ?? 0, output: output,
+                                   read: OAuthUsage.num(usage["cache_read_input_tokens"]) ?? 0,
+                                   written: OAuthUsage.num(usage["cache_creation_input_tokens"]) ?? 0,
+                                   w1h: w1h, project: project, cowork: isCowork)
+                }
+            }
+        }
+
         var perDayModel: [String: [String: Double]] = [:]
         var tokens: [String: Tokens] = [:]
         var byModel: [String: Double] = [:]
         var byProject: [String: Double] = [:]
+        var bySource: [String: Double] = [:]
         var unpriced = Set<String>()
-        let marker = Data("\"usage\"".utf8)
-
-        for case let url as URL in walker {
-            if url.lastPathComponent.hasPrefix(".") {
-                // skipDescendants only on a folder: called after a file such as .DS_Store it skips the
-                // rest of the folder being walked.
-                if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { walker.skipDescendants() }
+        for r in rows.values {
+            let date = max(day.string(from: r.when), firstDate)
+            tokens[date] = (tokens[date] ?? Tokens()) + Tokens(input: r.input, output: r.output, cacheRead: r.read, cacheWrite: r.written)
+            guard let rate = ModelRates.rate(for: r.model, promptTokens: r.input + r.read + r.written) else {
+                unpriced.insert(ModelRates.normalize(r.model))
                 continue
             }
-            guard url.pathExtension == "jsonl" else { continue }
-            let vals = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            if let m = vals?.contentModificationDate, m < monthStart { continue }
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
-            let folder = url.deletingLastPathComponent().lastPathComponent
-            for slice in data.split(separator: 10) {
-                let line = Data(slice)
-                guard line.range(of: marker) != nil,
-                      let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                      let msg = obj["message"] as? [String: Any],
-                      let id = msg["id"] as? String,
-                      let model = msg["model"] as? String, model != "<synthetic>",
-                      let usage = msg["usage"] as? [String: Any],
-                      let stamp = obj["timestamp"] as? String,
-                      let when = iso.date(from: stamp) ?? isoPlain.date(from: stamp),
-                      when >= monthStart, when <= now,
-                      seen.insert(id).inserted else { continue }
-
-                let input = OAuthUsage.num(usage["input_tokens"]) ?? 0
-                let output = OAuthUsage.num(usage["output_tokens"]) ?? 0
-                let read = OAuthUsage.num(usage["cache_read_input_tokens"]) ?? 0
-                let written = OAuthUsage.num(usage["cache_creation_input_tokens"]) ?? 0
-                var w1h = 0.0
-                if let cc = usage["cache_creation"] as? [String: Any] { w1h = OAuthUsage.num(cc["ephemeral_1h_input_tokens"]) ?? 0 }
-                let w5m = max(0, written - w1h)
-
-                let date = max(day.string(from: when), firstDate)
-                var t = tokens[date] ?? Tokens()
-                t = t + Tokens(input: input, output: output, cacheRead: read, cacheWrite: written)
-                tokens[date] = t
-
-                guard let rate = ModelRates.rate(for: model, promptTokens: input + read + written) else {
-                    unpriced.insert(ModelRates.normalize(model))
-                    continue
-                }
-                let cost = rate.dollars(input: input, output: output, read: read, write5m: w5m, write1h: w1h)
-                let name = ModelRates.normalize(model)
-                perDayModel[date, default: [:]][name, default: 0] += cost
-                byModel[name, default: 0] += cost
-                let project = (obj["cwd"] as? String).map { ($0 as NSString).lastPathComponent } ?? folder
-                byProject[project, default: 0] += cost
-            }
+            let cost = rate.dollars(input: r.input, output: r.output, read: r.read, write5m: max(0, r.written - r.w1h), write1h: r.w1h)
+            let name = ModelRates.normalize(r.model)
+            perDayModel[date, default: [:]][name, default: 0] += cost
+            byModel[name, default: 0] += cost
+            byProject[r.project, default: 0] += cost
+            bySource[r.cowork ? coworkName : claudeCodeName, default: 0] += cost
         }
 
         guard !tokens.isEmpty else { return nil }
@@ -113,6 +159,6 @@ extension LocalReport {
             return Day(date: date, dollars: models.reduce(0) { $0 + $1.dollars }, models: models)
         }
         return LocalReport(at: now, days: days, models: items(byModel), projects: items(byProject), tokens: tokens,
-                           unpricedModels: unpriced.isEmpty ? nil : unpriced.sorted())
+                           unpricedModels: unpriced.isEmpty ? nil : unpriced.sorted(), sources: items(bySource))
     }
 }
