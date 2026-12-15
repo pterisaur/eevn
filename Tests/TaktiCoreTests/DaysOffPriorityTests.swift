@@ -146,7 +146,7 @@ final class DaysOffPriorityTests: XCTestCase {
         XCTAssertEqual(p.paceMarkDollars!, 10, accuracy: 1e-9)
         XCTAssertEqual(p.state, .onPace)
         XCTAssertEqual(engine.status(now: noon, write: false).display.caption,
-                       "Workday 13 of 23 \u{00B7} auto re-paced when turned on")
+                       "Workday 13 of 23 \u{2022} auto re-paced when turned on")
 
         // Later the same day: the mark runs on to the allowance at 5 PM.
         let three = d("2026-12-17T22:15:00Z")   // 3:15 PM Denver: 80.6% of the workday

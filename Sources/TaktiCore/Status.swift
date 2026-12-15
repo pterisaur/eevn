@@ -129,7 +129,7 @@ public enum StatusBuilder {
             d.noteLines = ["\(Brand.name) reads your monthly cap from Claude Code\u{2019}s sign-in."]
             let resets = Reading(takenAt: now, usedDollars: 0, limitDollars: 0, source: "").cycleResetsAt
             let n = cal.cycleWorkdays(resetsAt: resets)?.count ?? 0
-            d.caption = "\(n) workdays this month \u{00B7} height is each day\u{2019}s share"
+            d.caption = "\(n) workdays this month \u{2022} height is each day\u{2019}s share"
             d.workdaysLeft = "\(n) this cycle"
             d.notice = "Open Claude Code once on this Mac, then press Refresh. macOS will ask to allow access to the Claude Code sign-in."
             return Status(app: Brand.name, version: Brand.version, generatedAt: now, state: "noData", stale: true,
@@ -172,8 +172,8 @@ public enum StatusBuilder {
         var display = words.display(stale: stale, reading: r, failedSince: failedSince, baseline: baseline,
                                     signInExpired: file.fetch.lastError?.contains("sign-in has expired") == true)
         display.reading = Fmt.age(now.timeIntervalSince(r.takenAt))
-        if r.source == "tokentracker" { display.reading += " \u{00B7} \(TokenTrackerCache.label)" }
-        if r.source == "snapshot" { display.reading += " \u{00B7} CodexBar" }
+        if r.source == "tokentracker" { display.reading += " \u{2022} \(TokenTrackerCache.label)" }
+        if r.source == "snapshot" { display.reading += " \u{2022} CodexBar" }
         let pastSpends = series.filter { $0.date < clock.date && workdays.contains($0.date) }.map(\.dollars)
         let chat = ChatLine.build(plan: p, words: words, pastSpends: pastSpends, stale: stale,
                                   ageMinutes: Int(now.timeIntervalSince(r.takenAt) / 60))
@@ -235,8 +235,8 @@ public struct Words: Sendable {
     var autoNote: String? {
         guard p.autoRepace, p.mode != .even else { return nil }
         let was = Money.whole(Rounded.whole(p.originalShare))
-        if p.mode == .autoWentOver { return "\(Money.whole(Rounded.whole(p.futureShare))) a day from tomorrow \u{00B7} plan was \(was)" }
-        return "\(Money.whole(Rounded.whole(p.share))) a day \u{00B7} plan was \(was)"
+        if p.mode == .autoWentOver { return "\(Money.whole(Rounded.whole(p.futureShare))) a day from tomorrow \u{2022} plan was \(was)" }
+        return "\(Money.whole(Rounded.whole(p.share))) a day \u{2022} plan was \(was)"
     }
 
     public var nextWorkday: String? { p.futureWorkdays.first }
@@ -260,60 +260,61 @@ public struct Words: Sendable {
         if p.capUsedUp {
             d.headline = "$0 left this month"
             let over = Rounded.whole(r.usedDollars) - Rounded.whole(r.limitDollars)
-            d.paceLines = ["\(Money.whole(over)) over the \(Money.whole(Rounded.whole(r.limitDollars))) monthly cap \u{00B7} resets \(d.resets)"]
-            d.todayLabel = "Today \u{00B7} monthly cap used up"
+            d.paceLines = ["\(Money.whole(over)) over the \(Money.whole(Rounded.whole(r.limitDollars))) monthly cap \u{2022} resets \(d.resets)"]
+            d.todayLabel = "Today \u{2022} monthly cap used up"
         } else if p.beforeFirstWorkday, let next = nextWorkday {
             let share = Money.whole(Rounded.whole(p.share))
             d.headline = "\(share) on \(Fmt.day(next))"
-            d.noteLines = ["New month started \u{00B7} next workday \(Fmt.day(next))"]
-            d.todayLabel = "Next workday \(Fmt.day(next)) \u{00B7} $0 of \(share)"
+            d.noteLines = ["New month started \u{2022} next workday \(Fmt.day(next))"]
+            d.todayLabel = "Next workday \(Fmt.day(next)) \u{2022} $0 of \(share)"
         } else if let t = rt {
             d.headline = "\(Money.whole(max(0, t.left))) left today"
             if p.autoRepace {
-                d.paceLines = [p.state == .onPace && p.mode != .autoWentOver ? "of \(Money.whole(t.allowance)) today \u{00B7} on pace" : autoWords]
+                d.paceLines = [p.state == .onPace && p.mode != .autoWentOver ? "of \(Money.whole(t.allowance)) today \u{2022} on pace" : autoWords]
                 if let n = autoNote { d.noteLines = [n] }
             } else if p.state == .onPace {
-                d.paceLines = ["of \(Money.whole(t.allowance)) today \u{00B7} on pace"]
+                d.paceLines = ["of \(Money.whole(t.allowance)) today \u{2022} on pace"]
             } else if p.overToday {
                 d.paceLines = ["\(Money.whole(t.spent - t.allowance)) over today\u{2019}s \(Money.whole(t.allowance))", paceWords]
             } else {
                 d.paceLines = [paceWords]
             }
             d.todayLabel = "Today \(Money.whole(t.spent)) of \(Money.whole(t.allowance))"
-            if t.carry > 0 { d.todayLabel += " \u{00B7} incl. \(Money.whole(t.carry)) carried over" }
-            d.paceTimeLabel = p.repacedToday ? nil : Fmt.clock(now, tz: calendar.timeZone)
+            if t.carry > 0 { d.todayLabel += " \u{2022} incl. \(Money.whole(t.carry)) carried over" }
+            // The time label goes with the tick: shown whenever the pace mark is, re-paced or not.
+            d.paceTimeLabel = p.paceMarkDollars == nil ? nil : Fmt.clock(now, tz: calendar.timeZone)
         } else if let next = nextWorkday {
             let amount = Money.whole(Rounded.whole(p.futureBudgets.first ?? p.share))
             d.headline = "\(amount) on \(Fmt.day(next))"
             d.paceLines = [paceWords]
-            d.todayLabel = "Next workday \(Fmt.day(next)) \u{00B7} $0 of \(amount)"
+            d.todayLabel = "Next workday \(Fmt.day(next)) \u{2022} $0 of \(amount)"
         } else {
             d.headline = "Month done"
             d.noteLines = ["Resets \(d.resets)"]
         }
 
         if p.beforeFirstWorkday, let next = nextWorkday {
-            d.caption = "\(Rounded.workdaysLeft(p.workdaysWeight)) workdays \u{00B7} first is \(Fmt.day(next)) \u{00B7} height is each day\u{2019}s share"
+            d.caption = "\(Rounded.workdaysLeft(p.workdaysWeight)) workdays \u{2022} first is \(Fmt.day(next)) \u{2022} height is each day\u{2019}s share"
         } else {
             let total = Rounded.workdaysLeft(p.workdaysWeight)
-            let halfNote = p.todayWeight == 0.5 ? " \u{00B7} half day, ends \(Fmt.hour(calendar.halfDayEnd))" : ""
+            let halfNote = p.todayWeight == 0.5 ? " \u{2022} half day, ends \(Fmt.hour(calendar.halfDayEnd))" : ""
             let futureLeft = Rounded.workdaysLeft(p.futureWorkdays.reduce(0) { $0 + p.weight($1) })
-            let lead = p.workdayIndex.map { "Workday \($0) of \(total)\(halfNote)" } ?? "Day off \u{00B7} \(futureLeft) workdays left"
+            let lead = p.workdayIndex.map { "Workday \($0) of \(total)\(halfNote)" } ?? "Day off \u{2022} \(futureLeft) workdays left"
             switch p.mode {
             case .repaced:
-                d.caption = "\(lead) \u{00B7} re-paced \(baseline.map { Fmt.monthDay($0.date) } ?? "")"
+                d.caption = "\(lead) \u{2022} re-paced \(baseline.map { Fmt.monthDay($0.date) } ?? "")"
                 d.captionUndo = true
             case .autoEndOfDay:
                 // The end of the last workday: the midpoint of work hours if it was a half day.
                 let lastHalf = (p.dayFraction >= 1 ? p.todayWeight : (p.pastWorkdays.last.map { p.weight($0) } ?? 1)) == 0.5
                 let endHour = lastHalf ? calendar.halfDayEnd : calendar.hours.end
-                d.caption = "\(lead) \u{00B7} auto re-paced at \(Fmt.hour(endHour)) \(lastWorkdayPhrase)"
+                d.caption = "\(lead) \u{2022} auto re-paced at \(Fmt.hour(endHour)) \(lastWorkdayPhrase)"
             case .autoWentOver:
-                d.caption = "\(lead) \u{00B7} auto re-paced when today went over"
+                d.caption = "\(lead) \u{2022} auto re-paced when today went over"
             case .autoTurnedOn:
-                d.caption = "\(lead) \u{00B7} auto re-paced when turned on"
+                d.caption = "\(lead) \u{2022} auto re-paced when turned on"
             case .even:
-                d.caption = "\(lead) \u{00B7} height is each day\u{2019}s spend"
+                d.caption = "\(lead) \u{2022} height is each day\u{2019}s spend"
             }
         }
 
@@ -350,7 +351,7 @@ public enum Fmt {
     static let utc = TimeZone(secondsFromGMT: 0)!
 
     /// "Mon Dec 14".
-    /// Monthly cap used: "$786 of $1,250 \u{00B7} 63%", or over the cap "$50 over \u{00B7} 104%".
+    /// Monthly cap used: "$786 of $1,250 \u{2022} 63%", or over the cap "$50 over \u{2022} 104%".
     /// The dollars are rounded for display first and the whole percent is worked out from those
     /// shown numbers. Below the cap it never reads 100%, and over it never reads 100% either.
     public static func capUsed(used: Double, limit: Double) -> String {
@@ -358,8 +359,8 @@ public enum Fmt {
         guard l > 0 else { return "\(Money.whole(u)) of \(Money.whole(l))" }
         var pct = Int((Double(u) / Double(l) * 100).rounded())
         if u < l { pct = min(pct, 99) } else if u > l { pct = max(pct, 101) }
-        if u > l { return "\(Money.whole(u - l)) over \u{00B7} \(pct)%" }
-        return "\(Money.whole(u)) of \(Money.whole(l)) \u{00B7} \(pct)%"
+        if u > l { return "\(Money.whole(u - l)) over \u{2022} \(pct)%" }
+        return "\(Money.whole(u)) of \(Money.whole(l)) \u{2022} \(pct)%"
     }
 
     public static func day(_ iso: String) -> String {

@@ -41,24 +41,24 @@ public enum ChatLine {
         var row: String?
         if p.capUsedUp {
             let over = Rounded.whole(p.spendNow) - Rounded.whole(p.cap)
-            text = "\(dot(.farAhead)) Claude budget: monthly cap used up, \(Money.whole(over)) over \u{00B7} resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
+            text = "\(dot(.farAhead)) Claude budget: monthly cap used up, \(Money.whole(over)) over \u{2022} resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
         } else if p.beforeFirstWorkday, let next = words.nextWorkday {
-            text = "\(dot(.onPace)) Claude budget: new month \u{00B7} \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) \u{00B7} next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.share))))"
+            text = "\(dot(.onPace)) Claude budget: new month \u{2022} \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) \u{2022} next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.share))))"
         } else if let t = Rounded.today(p) {
             if monthView(p) {
-                text = "\(d) Claude budget: \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) this month \u{00B7} \(words.paceWords)"
+                text = "\(d) Claude budget: \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) this month \u{2022} \(words.paceWords)"
                 row = monthRow(p, pastSpends: pastSpends)
             } else {
-                let carry = t.carry > 0 ? " \u{00B7} \(Money.whole(t.carry)) carried over" : ""
-                text = "\(d) Claude budget: \(Money.whole(t.spent)) of \(Money.whole(t.allowance)) today\(carry) \u{00B7} \(words.paceWords)"
+                let carry = t.carry > 0 ? " \u{2022} \(Money.whole(t.carry)) carried over" : ""
+                text = "\(d) Claude budget: \(Money.whole(t.spent)) of \(Money.whole(t.allowance)) today\(carry) \u{2022} \(words.paceWords)"
                 row = todayRow(p, t)
             }
         } else if let next = words.nextWorkday {
-            text = "\(d) Claude budget: day off \u{00B7} \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) this month \u{00B7} next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.futureBudgets.first ?? p.share)))) \u{00B7} \(words.paceWords)"
+            text = "\(d) Claude budget: day off \u{2022} \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) this month \u{2022} next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.futureBudgets.first ?? p.share)))) \u{2022} \(words.paceWords)"
         } else {
-            text = "\(d) Claude budget: \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) \u{00B7} month done, resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
+            text = "\(d) Claude budget: \(Money.whole(Rounded.whole(p.spendNow))) of \(cap) \u{2022} month done, resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
         }
-        if stale { text += " \u{00B7} reading \(Fmt.age(Double(ageMinutes) * 60).replacingOccurrences(of: " ago", with: "")) old" }
+        if stale { text += " \u{2022} reading \(Fmt.age(Double(ageMinutes) * 60).replacingOccurrences(of: " ago", with: "")) old" }
         return (text, row)
     }
 

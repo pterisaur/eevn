@@ -144,15 +144,15 @@ final class ChatAndDisplayTests: XCTestCase {
         let behind = words(plan(before: 599, spent: 10)).display(stale: false, reading: reading(609), failedSince: false, baseline: nil)
         XCTAssertEqual(behind.headline, "$97 left today")
         XCTAssertEqual(behind.paceLines, ["1.0 workdays behind pace"])
-        XCTAssertEqual(behind.todayLabel, "Today $10 of $107 \u{00B7} incl. $53 carried over")
-        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{00B7} height is each day\u{2019}s spend")
+        XCTAssertEqual(behind.todayLabel, "Today $10 of $107 \u{2022} incl. $53 carried over")
+        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{2022} height is each day\u{2019}s spend")
         XCTAssertEqual(behind.workdaysLeft, "10.5")
         XCTAssertEqual(behind.resets, "Dec 31 at 5 PM")
-        XCTAssertEqual(behind.capUsed, "$609 of $1,250 \u{00B7} 49%")
+        XCTAssertEqual(behind.capUsed, "$609 of $1,250 \u{2022} 49%")
 
         let on = words(plan(before: 12 * Self.share, spent: 27)).display(stale: false, reading: reading(700), failedSince: false, baseline: nil)
         XCTAssertEqual(on.headline, "$27 left today")
-        XCTAssertEqual(on.paceLines, ["of $54 today \u{00B7} on pace"])
+        XCTAssertEqual(on.paceLines, ["of $54 today \u{2022} on pace"])
         XCTAssertEqual(on.todayLabel, "Today $27 of $54")
         XCTAssertEqual(on.paceTimeLabel, "12:30")
 
@@ -175,17 +175,17 @@ final class ChatAndDisplayTests: XCTestCase {
         let behind = auto(599, 10)
         XCTAssertEqual(behind.headline, "$49 left today")
         XCTAssertEqual(behind.paceLines, ["$20 behind today\u{2019}s pace"])
-        XCTAssertEqual(behind.noteLines, ["$59 a day \u{00B7} plan was $54"])
-        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{00B7} auto re-paced at 5:00 PM yesterday")
+        XCTAssertEqual(behind.noteLines, ["$59 a day \u{2022} plan was $54"])
+        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{2022} auto re-paced at 5:00 PM yesterday")
         XCTAssertEqual(behind.todayLabel, "Today $10 of $59")
         let ahead = auto(685, 49)
         XCTAssertEqual(ahead.paceLines, ["$23 ahead of today\u{2019}s pace"])
-        XCTAssertEqual(ahead.noteLines, ["$51 a day \u{00B7} plan was $54"])
+        XCTAssertEqual(ahead.noteLines, ["$51 a day \u{2022} plan was $54"])
         let over = auto(900, 111)
         XCTAssertEqual(over.headline, "$0 left today")
         XCTAssertEqual(over.paceLines, ["$79 over today\u{2019}s $32"])
-        XCTAssertEqual(over.noteLines, ["$24 a day from tomorrow \u{00B7} plan was $54"])
-        XCTAssertEqual(over.caption, "Workday 13 of 23 \u{00B7} auto re-paced when today went over")
+        XCTAssertEqual(over.noteLines, ["$24 a day from tomorrow \u{2022} plan was $54"])
+        XCTAssertEqual(over.caption, "Workday 13 of 23 \u{2022} auto re-paced when today went over")
     }
 
     func reading(_ used: Double) -> Reading {
@@ -211,9 +211,9 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(today.kind, .today)
         XCTAssertEqual(today.height, 52, accuracy: 1e-9)
         XCTAssertEqual(today.fillHeight, today.height, accuracy: 1e-9)
-        XCTAssertEqual(m.days[17].tooltip, "Thu Dec 24 \u{00B7} $22 of $54 left unless re-paced")
-        XCTAssertEqual(m.days[22].tooltip, "Thu Dec 31 \u{00B7} no budget left unless re-paced")
-        XCTAssertEqual(m.days[13].tooltip, "Fri Dec 18 \u{00B7} $54 plan")
+        XCTAssertEqual(m.days[17].tooltip, "Thu Dec 24 \u{2022} $22 of $54 left")
+        XCTAssertEqual(m.days[22].tooltip, "Thu Dec 31 \u{2022} no budget left")
+        XCTAssertEqual(m.days[13].tooltip, "Fri Dec 18 \u{2022} $54 plan")
     }
 
     /// Today at 2.85x the share (behind, with carryover): the whole column fits at 48 pt, nothing
@@ -257,9 +257,9 @@ final class ChatAndDisplayTests: XCTestCase {
         let labels = m.days.indices.map(m.accessibilityLabel)
         XCTAssertEqual(labels.count, 23)
         XCTAssertTrue(labels.allSatisfy { $0.count > 10 })
-        XCTAssertEqual(labels[0], "Tue Dec 1 \u{00B7} $57 (est.)")
-        XCTAssertEqual(labels[12], "Thu Dec 17 \u{00B7} $111 of $54 so far, today")
-        XCTAssertEqual(labels[22], "Thu Dec 31 \u{00B7} no budget left unless re-paced")
+        XCTAssertEqual(labels[0], "Tue Dec 1 \u{2022} $57 (est.)")
+        XCTAssertEqual(labels[12], "Thu Dec 17 \u{2022} $111 of $54 so far, today")
+        XCTAssertEqual(labels[22], "Thu Dec 31 \u{2022} no budget left")
         // Each label starts with its own date, so VoiceOver reads which day it is.
         for (d, l) in zip(m.days, labels) { XCTAssertTrue(l.hasPrefix(Fmt.day(d.date)), l) }
     }
@@ -268,7 +268,7 @@ final class ChatAndDisplayTests: XCTestCase {
         let p = plan(before: 599, spent: 10)
         let m = ChartModel.build(plan: p, series: [])
         let today = m.days.first { $0.kind == .today }!
-        XCTAssertEqual(today.tooltip, "Thu Dec 17 \u{00B7} $54 + $53 carried over")
+        XCTAssertEqual(today.tooltip, "Thu Dec 17 \u{2022} $54 + $53 carried over")
         XCTAssertEqual(today.shareHeight, 26, accuracy: 1e-9)
         XCTAssertGreaterThan(today.height, today.shareHeight)
         XCTAssertEqual(m.days.filter { $0.noReading }.count, 12)
@@ -379,11 +379,13 @@ final class EngineFlowTests: XCTestCase {
         XCTAssertTrue(engine.settingsStore.changes().last!.change.hasPrefix("re-paced 2026-12-17: +$19 a day ($54 to $73)"))
         let s1 = engine.status(now: now, write: false)
         XCTAssertEqual(s1.display.headline, "$63 left today")
-        XCTAssertEqual(s1.display.paceLines, ["of $73 today \u{00B7} on pace"])
-        XCTAssertEqual(s1.display.caption, "Workday 13 of 23 \u{00B7} re-paced Dec 17")
+        XCTAssertEqual(s1.display.paceLines, ["of $73 today \u{2022} on pace"])
+        XCTAssertEqual(s1.display.caption, "Workday 13 of 23 \u{2022} re-paced Dec 17")
         XCTAssertTrue(s1.display.captionUndo)
-        XCTAssertNil(s1.display.paceTimeLabel)
-        XCTAssertTrue(s1.line.hasPrefix("\u{1F7E3} Claude budget: $10 of $73 today \u{00B7} on pace"))
+        // The tick still shows after a re-pace, so its time label does too.
+        XCTAssertNotNil(s1.plan?.paceMarkDollars)
+        XCTAssertEqual(s1.display.paceTimeLabel, "12:30")
+        XCTAssertTrue(s1.line.hasPrefix("\u{1F7E3} Claude budget: $10 of $73 today \u{2022} on pace"))
         try engine.undoRepace(source: "app")
         let s2 = engine.status(now: now, write: false)
         XCTAssertEqual(s2.display.headline, "$246 left today")
@@ -407,11 +409,11 @@ final class EngineFlowTests: XCTestCase {
         let s = engine.status(now: d("2027-01-01T02:30:00Z"), write: false)
         XCTAssertEqual(s.state, "newMonth")
         XCTAssertEqual(s.display.headline, "$66 on Mon Jan 4")
-        XCTAssertEqual(s.display.noteLines, ["New month started \u{00B7} next workday Mon Jan 4"])
-        XCTAssertEqual(s.display.caption, "19 workdays \u{00B7} first is Mon Jan 4 \u{00B7} height is each day\u{2019}s share")
-        XCTAssertEqual(s.display.todayLabel, "Next workday Mon Jan 4 \u{00B7} $0 of $66")
+        XCTAssertEqual(s.display.noteLines, ["New month started \u{2022} next workday Mon Jan 4"])
+        XCTAssertEqual(s.display.caption, "19 workdays \u{2022} first is Mon Jan 4 \u{2022} height is each day\u{2019}s share")
+        XCTAssertEqual(s.display.todayLabel, "Next workday Mon Jan 4 \u{2022} $0 of $66")
         XCTAssertEqual(s.display.resets, "Jan 31 at 5 PM")
-        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: new month \u{00B7} $0 of $1,250 \u{00B7} next workday Mon Jan 4 ($66)")
+        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: new month \u{2022} $0 of $1,250 \u{2022} next workday Mon Jan 4 ($66)")
         XCTAssertNil(s.row)
         XCTAssertEqual(s.menuText, "$66")
     }
@@ -422,11 +424,11 @@ final class EngineFlowTests: XCTestCase {
         engine.record(.success(Reading(takenAt: d("2027-01-04T16:14:00Z"), usedDollars: 9, limitDollars: 1250, source: "oauth")))
         let s = engine.status(now: d("2027-01-04T16:15:00Z"), write: false)
         XCTAssertEqual(s.display.headline, "$57 left today")
-        XCTAssertEqual(s.display.paceLines, ["of $66 today \u{00B7} on pace"])
-        XCTAssertEqual(s.display.caption, "Workday 1 of 19 \u{00B7} height is each day\u{2019}s spend")
+        XCTAssertEqual(s.display.paceLines, ["of $66 today \u{2022} on pace"])
+        XCTAssertEqual(s.display.caption, "Workday 1 of 19 \u{2022} height is each day\u{2019}s spend")
         XCTAssertEqual(s.display.todayLabel, "Today $9 of $66")
         XCTAssertEqual(s.display.workdaysLeft, "18.9")
-        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: $9 of $66 today \u{00B7} on pace")
+        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: $9 of $66 today \u{2022} on pace")
     }
 
     func testCapUsedUp() {
@@ -435,9 +437,9 @@ final class EngineFlowTests: XCTestCase {
         let s = engine.status(now: d("2026-12-17T19:30:00Z"), write: false)
         XCTAssertEqual(s.state, "capUsedUp")
         XCTAssertEqual(s.display.headline, "$0 left this month")
-        XCTAssertEqual(s.display.paceLines, ["$40 over the $1,250 monthly cap \u{00B7} resets Dec 31 at 5 PM"])
-        XCTAssertEqual(s.display.todayLabel, "Today \u{00B7} monthly cap used up")
-        XCTAssertEqual(s.line, "\u{1F534} Claude budget: monthly cap used up, $40 over \u{00B7} resets Dec 31 at 5 PM")
+        XCTAssertEqual(s.display.paceLines, ["$40 over the $1,250 monthly cap \u{2022} resets Dec 31 at 5 PM"])
+        XCTAssertEqual(s.display.todayLabel, "Today \u{2022} monthly cap used up")
+        XCTAssertEqual(s.line, "\u{1F534} Claude budget: monthly cap used up, $40 over \u{2022} resets Dec 31 at 5 PM")
         XCTAssertNil(s.row)
     }
 
@@ -479,11 +481,11 @@ final class EngineFlowTests: XCTestCase {
 extension ChatAndDisplayTests {
     /// Cap used shows the percent worked out from the rounded dollars it shows.
     func testCapUsedPercent() {
-        XCTAssertEqual(Fmt.capUsed(used: 0, limit: 1250), "$0 of $1,250 \u{00B7} 0%")
-        XCTAssertEqual(Fmt.capUsed(used: 786.4, limit: 1250), "$786 of $1,250 \u{00B7} 63%")
-        XCTAssertEqual(Fmt.capUsed(used: 1249.6, limit: 1250), "$1,250 of $1,250 \u{00B7} 100%")
-        XCTAssertEqual(Fmt.capUsed(used: 1249, limit: 1250), "$1,249 of $1,250 \u{00B7} 99%")
-        XCTAssertEqual(Fmt.capUsed(used: 1300, limit: 1250), "$50 over \u{00B7} 104%")
-        XCTAssertEqual(Fmt.capUsed(used: 1251, limit: 1250), "$1 over \u{00B7} 101%")
+        XCTAssertEqual(Fmt.capUsed(used: 0, limit: 1250), "$0 of $1,250 \u{2022} 0%")
+        XCTAssertEqual(Fmt.capUsed(used: 786.4, limit: 1250), "$786 of $1,250 \u{2022} 63%")
+        XCTAssertEqual(Fmt.capUsed(used: 1249.6, limit: 1250), "$1,250 of $1,250 \u{2022} 100%")
+        XCTAssertEqual(Fmt.capUsed(used: 1249, limit: 1250), "$1,249 of $1,250 \u{2022} 99%")
+        XCTAssertEqual(Fmt.capUsed(used: 1300, limit: 1250), "$50 over \u{2022} 104%")
+        XCTAssertEqual(Fmt.capUsed(used: 1251, limit: 1250), "$1 over \u{2022} 101%")
     }
 }

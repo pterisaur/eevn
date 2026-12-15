@@ -30,7 +30,7 @@ final class AppModel: ObservableObject {
         let id: String
         let title: String
         let isHolidays: Bool
-        /// The account it comes from ("Exchange · work account", "iCloud").
+        /// The account it comes from ("Exchange • work account", "iCloud").
         var account: String = ""
         var isBirthdays: Bool = false
         /// The calendar's own color, for its days-off bars.
@@ -373,7 +373,7 @@ final class AppModel: ObservableObject {
         guard let src = c.source else { return "" }
         switch src.sourceType {
         case .local: return "On this Mac"
-        case .exchange: return "Exchange \u{00B7} \(src.title)"
+        case .exchange: return "Exchange \u{2022} \(src.title)"
         case .calDAV: return src.title == "iCloud" ? "iCloud" : "\(src.title)"
         case .subscribed: return "Subscribed"
         case .birthdays: return "Contacts"
@@ -463,9 +463,9 @@ final class AppModel: ObservableObject {
             calendarAuth = .granted
             calendars = [
                 CalendarChoice(id: "fx-holidays", title: "Holidays", isHolidays: true, account: "Mac\u{2019}s built-in"),
-                CalendarChoice(id: "fx-work", title: "Work", isHolidays: false, account: "Exchange \u{00B7} work account"),
+                CalendarChoice(id: "fx-work", title: "Work", isHolidays: false, account: "Exchange \u{2022} work account"),
                 CalendarChoice(id: "fx-personal", title: "Personal", isHolidays: false, account: "iCloud"),
-                CalendarChoice(id: "fx-family", title: "Family", isHolidays: false, account: "Google \u{00B7} personal account"),
+                CalendarChoice(id: "fx-family", title: "Family", isHolidays: false, account: "Google \u{2022} personal account"),
                 CalendarChoice(id: "fx-birthdays", title: "Birthdays", isHolidays: false, account: "iCloud", isBirthdays: true),
             ]
             lastCalendarSync = Clock.now().addingTimeInterval(-120)

@@ -50,7 +50,8 @@ struct DaysChart: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(width: Self.width, height: 56, alignment: .topLeading)
+        // Bars up to the 52 pt top, a 4 pt gap, the 4 pt today dot: 60 pt.
+        .frame(width: Self.width, height: Self.top + 8, alignment: .topLeading)
         .focusable()
         .focused($focused)
         .focusEffectDisabled()

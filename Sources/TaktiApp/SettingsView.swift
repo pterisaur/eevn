@@ -201,7 +201,7 @@ struct SettingsView: View {
         }
         let age = model.status.display.reading
         let request = [http ?? (d.contains("unreachable") ? "Unreachable" : nil), age == "Never" ? nil : age]
-            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+            .compactMap { $0 }.joined(separator: " \u{2022} ")
         return (src, signIn, request.isEmpty ? "\u{2013}" : request)
     }
 }

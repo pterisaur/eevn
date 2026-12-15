@@ -295,7 +295,7 @@ public enum FeedSync {
 
 /// calendar-days.json: days off the app found in the Mac's calendars (EventKit), by date.
 public struct CalendarDaysCache: Codable, Equatable, Sendable {
-    /// Date -> "title · calendar name" entries.
+    /// Date -> "title • calendar name" entries.
     public var days: [String: [String]]
     public var at: Date
     public init(days: [String: [String]], at: Date) {

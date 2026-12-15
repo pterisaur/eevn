@@ -25,7 +25,7 @@ struct PopoverView: View {
                 .padding(.bottom, 16)
             chartBlock
             if let n = d.notice { notice(n).padding(.top, 12) }
-            divider.padding(.vertical, 16)
+            divider.padding(.top, model.chart == nil ? 16 : Layout.legendToDivider).padding(.bottom, 16)
             loggedCost
             divider.padding(.vertical, 16)
             details
@@ -88,17 +88,32 @@ struct PopoverView: View {
             if st.reading != nil {
                 TodayBar(status: st, color: paceColor)
                     .opacity(st.stale ? 0.45 : 1)
-                Rectangle().fill(t.separator).frame(height: 1).padding(.vertical, 12)
+                    .padding(.bottom, Layout.todayToCaption)
             }
             caption
             if let chart {
                 DaysChart(model: chart, faded: st.stale, hovered: $hoverDay)
                     .onAppear { if let i = tipAt { hoverDay = i } }
-                    .padding(.top, 8)
+                    .padding(.top, Layout.captionToChart)
                 ChartLegend(model: chart, faded: st.stale)
-                    .padding(.top, 8)
+                    .padding(.top, Layout.chartToLegend)
             }
         }
+        .padding(.top, Layout.headlineToToday)
+    }
+
+    /// The top portion's sizes and gaps, in points, exact from the comp's popover frame
+    /// (Today block 41 tall: 15 pt caption, 4, 22 pt bar area; then 16; the month block:
+    /// 15 pt caption, 4, 60 pt chart, 4, 12 pt legend; then 16 to the divider).
+    enum Layout {
+        static let headlineToToday: CGFloat = 0
+        static let todayToCaption: CGFloat = 16
+        static let captionToChart: CGFloat = 4
+        /// From the chart frame (52 pt of bars, 4, the 4 pt today dot) to the legend.
+        static let chartToLegend: CGFloat = 4
+        static let legendToDivider: CGFloat = 16
+        static let captionFont: CGFloat = 12
+        static let captionHeight: CGFloat = 15
     }
 
     /// The hovered bar's text, in the caption's fixed place (nil: the default caption).
@@ -111,17 +126,17 @@ struct PopoverView: View {
         HStack(spacing: 0) {
             Text(hoverText ?? d.caption)
             if hoverText == nil && d.captionUndo && !(st.plan?.autoRepace ?? false) {
-                Text(" \u{00B7} ")
+                Text(" \u{2022} ")
                 Button("Undo") { model.undoRepace() }
                     .buttonStyle(HoverLinkStyle(color: t.pace(.onPace)))
                     .accessibilityLabel("Undo re-pace")
             }
         }
-        .font(.system(size: 10))
+        .font(.system(size: Layout.captionFont))
         .foregroundStyle(t.secondary)
         .opacity(st.stale ? 0.75 : 1)
         .lineLimit(1)
-        .frame(height: 12)
+        .frame(height: Layout.captionHeight)
     }
 
     func notice(_ text: String) -> some View {
@@ -182,7 +197,7 @@ struct PopoverView: View {
                         row("Today", Money.whole(Rounded.whole(lc?.today ?? 0)))
                         row(lc?.last30Label ?? "Last 30 days", Money.whole(Rounded.whole(lc?.last30 ?? 0)))
                         ForEach(lc?.models ?? [], id: \.name) { m in
-                            row(m.name, "\(Money.whole(Rounded.whole(m.dollars))) \u{00B7} \(Int((m.share * 100).rounded()))%")
+                            row(m.name, "\(Money.whole(Rounded.whole(m.dollars))) \u{2022} \(Int((m.share * 100).rounded()))%")
                         }
                         ForEach(lc?.sources ?? [], id: \.name) { s in
                             row("\(s.name) this cycle", Money.whole(Rounded.whole(s.dollars)))
@@ -215,12 +230,14 @@ struct PopoverView: View {
     }
 
     func row(_ k: String, _ v: String) -> some View {
+        // The comp's row: 18 tall, its 15 pt text line at the top.
         HStack {
             Text(k).font(.system(size: 12)).foregroundStyle(t.secondary)
             Spacer()
             Text(v).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(t.primary)
         }
-        .frame(height: 18)
+        .frame(height: 15)
+        .frame(height: 18, alignment: .top)
         .accessibilityElement(children: .combine)
     }
 
@@ -258,9 +275,9 @@ struct TodayBar: View {
         let w = DaysChart.width
         VStack(alignment: .leading, spacing: 4) {
             Text(status.display.todayLabel)
-                .font(.system(size: 11)).monospacedDigit()
+                .font(.system(size: 12)).monospacedDigit()
                 .foregroundStyle(t.secondary)
-                .frame(height: 13)
+                .frame(height: 15)
                 .accessibilityHidden(true)
             ZStack(alignment: .topLeading) {
                 track(t, p, w)
@@ -268,14 +285,14 @@ struct TodayBar: View {
                     let fill = min(1, p.spentToday / a) * w
                     Capsule().fill(color).frame(width: max(0, fill), height: 4).offset(y: 2)
                     if let m = p.paceMarkDollars {
-                        let x = min(w - 2, max(0, m / a * w))
+                        let x = TodayBarLayout.tickX(fraction: m / a, width: w)
                         // The now tick matches the chart's today dot; its time label stays secondary.
                         Rectangle().fill(t.todayDot).frame(width: 2, height: 10).offset(x: x, y: -1)
                         if let label = status.display.paceTimeLabel {
                             Text(label).font(.system(size: 9)).foregroundStyle(t.secondary)
                                 .fixedSize()
-                                .frame(width: 40)
-                                .offset(x: min(w - 40, max(0, x + 1 - 20)), y: 11)
+                                .frame(width: TodayBarLayout.labelWidth)
+                                .offset(x: TodayBarLayout.labelX(tickX: x, width: w), y: 11)
                         }
                     }
                 } else if p?.capUsedUp == true {

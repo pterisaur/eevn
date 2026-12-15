@@ -7,7 +7,7 @@ import PaceCore
 public enum HoverCaption {
     /// The caption line's width in the popover; every caption must fit it on one line.
     public static let popoverWidth = 308.0
-    public static let popoverFontSize = 10.0
+    public static let popoverFontSize = 12.0
 
     /// One day of the Details chart: date, then day off or half day, then the spend with
     /// "(est.)" when estimated, then any carryover on today.
@@ -20,6 +20,6 @@ public enum HoverCaption {
         if p.isToday, let plan, plan.carryover > 0.005 {
             parts.append("\(Money.whole(Rounded.whole(plan.carryover))) carried over")
         }
-        return parts.joined(separator: " \u{00B7} ")
+        return parts.joined(separator: " \u{2022} ")
     }
 }

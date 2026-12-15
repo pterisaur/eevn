@@ -62,17 +62,17 @@ public struct ChartModel: Equatable, Sendable {
         let ch = { (d: Double) in Heights.colorHeight(d, originalShare: p.originalShare) }
         var out: [ChartDay] = []
         // The date, plus "half day" on a half day.
-        let day = { (d: String) in Fmt.day(d) + (p.weight(d) < 1 ? " \u{00B7} half day" : "") }
+        let day = { (d: String) in Fmt.day(d) + (p.weight(d) < 1 ? " \u{2022} half day" : "") }
 
         for (d, pt) in past {
             let dollars = pt?.dollars ?? 0
             let none = pt == nil || pt!.noReading
             let est = pt?.estimated ?? false
             let tip: String
-            if none { tip = "\(day(d)) \u{00B7} no reading" }
+            if none { tip = "\(day(d)) \u{2022} no reading" }
             // Estimates are marked only in the words, never in the bar.
-            else if est { tip = "\(day(d)) \u{00B7} \(Money.whole(Rounded.whole(dollars))) (est.)" }
-            else { tip = "\(day(d)) \u{00B7} \(Money.full(dollars))" }
+            else if est { tip = "\(day(d)) \u{2022} \(Money.whole(Rounded.whole(dollars))) (est.)" }
+            else { tip = "\(day(d)) \u{2022} \(Money.full(dollars))" }
             let ht = none ? Heights.minimum : h(dollars)
             out.append(ChartDay(date: d, kind: .past, height: ht, shareHeight: ht, fillHeight: ht,
                                 colorHeight: none ? Heights.minimum : ch(dollars),
@@ -84,8 +84,8 @@ public struct ChartModel: Equatable, Sendable {
             let column = spent > allowance ? h(spent) : max(Heights.minimum, allowance / scale * Heights.top)
             let fill = min(column, spent / scale * Heights.top)
             let date = p.today
-            var tip = "\(day(date)) \u{00B7} \(Money.whole(t.spent)) of \(Money.whole(t.allowance)) so far"
-            if t.carry > 0 { tip = "\(day(date)) \u{00B7} \(Money.whole(t.share)) + \(Money.whole(t.carry)) carried over" }
+            var tip = "\(day(date)) \u{2022} \(Money.whole(t.spent)) of \(Money.whole(t.allowance)) so far"
+            if t.carry > 0 { tip = "\(day(date)) \u{2022} \(Money.whole(t.share)) + \(Money.whole(t.carry)) carried over" }
             out.append(ChartDay(date: date, kind: .today, height: column, shareHeight: share / scale * Heights.top,
                                 fillHeight: fill, colorHeight: ch(spent), dollars: spent, estimated: false,
                                 noReading: false, empty: false, tooltip: tip))
@@ -98,10 +98,10 @@ public struct ChartModel: Equatable, Sendable {
             let full = p.futureShare * p.weight(d)
             let shareW = Money.whole(Rounded.whole(full))
             let tip: String
-            if budget <= 0.005 { tip = "\(day(d)) \u{00B7} no budget left unless re-paced" }
+            if budget <= 0.005 { tip = "\(day(d)) \u{2022} no budget left" }
             else if budget < full - 0.005 {
-                tip = "\(day(d)) \u{00B7} \(Money.whole(Rounded.whole(budget))) of \(shareW) left unless re-paced"
-            } else { tip = "\(day(d)) \u{00B7} \(shareW) plan" }
+                tip = "\(day(d)) \u{2022} \(Money.whole(Rounded.whole(budget))) of \(shareW) left"
+            } else { tip = "\(day(d)) \u{2022} \(shareW) plan" }
             out.append(ChartDay(date: d, kind: .future, height: ht, shareHeight: ht, fillHeight: 0, colorHeight: ch(budget),
                                 dollars: budget, estimated: false, noReading: false, empty: budget <= 0.005, tooltip: tip))
         }

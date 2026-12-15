@@ -118,7 +118,7 @@ struct MonthView: View {
                 Toggle("Table", isOn: $showTable).toggleStyle(.switch).controlSize(.small)
             }
             if model.status.reading != nil { let d = model.status.display
-                ValueRow(label: "Monthly cap", value: "\(d.capUsed) \u{00B7} resets \(d.resets)")
+                ValueRow(label: "Monthly cap", value: "\(d.capUsed) \u{2022} resets \(d.resets)")
                     .frame(maxWidth: 420, alignment: .leading)
             }
             if points.isEmpty {
@@ -236,7 +236,7 @@ struct MonthView: View {
                         .help(u).accessibilityLabel("Some models unpriced. \(u)")
                 }
                 ForEach(lc.models, id: \.name) { m in
-                    ValueRow(label: m.name, value: "\(Money.full(m.dollars)) \u{00B7} \(Int((m.share * 100).rounded()))%")
+                    ValueRow(label: m.name, value: "\(Money.full(m.dollars)) \u{2022} \(Int((m.share * 100).rounded()))%")
                 }
                 ForEach(lc.sources, id: \.name) { s in
                     ValueRow(label: "\(s.name) this cycle", value: Money.full(s.dollars))

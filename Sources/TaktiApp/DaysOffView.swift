@@ -276,7 +276,7 @@ struct DaysOffMonth: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title).font(.system(size: 20, weight: .semibold))
-                Text("\(Rounded.workdaysLeft(c.workdays)) workdays this month \u{00B7} \(Rounded.workdaysLeft(c.off)) day\(c.off == 1 ? "" : "s") off")
+                Text("\(Rounded.workdaysLeft(c.workdays)) workdays this month \u{2022} \(Rounded.workdaysLeft(c.off)) day\(c.off == 1 ? "" : "s") off")
                     .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 HStack(spacing: 6) {
@@ -654,8 +654,8 @@ struct DaysOffSide: View {
     func feedStatus(_ f: CalendarFeed) -> String {
         let synced = f.lastSyncAt.map { "synced \(Fmt.age(Clock.now().timeIntervalSince($0)))" } ?? "not synced yet"
         if let e = f.lastError { return "\(synced.capitalizedFirst). Last try failed: \(e)" }
-        let extra = f.unsupportedRules > 0 ? " \u{00B7} \(f.unsupportedRules) repeating event\(f.unsupportedRules == 1 ? "" : "s") read as one day" : ""
-        return "By URL \u{00B7} \(synced)\(extra)"
+        let extra = f.unsupportedRules > 0 ? " \u{2022} \(f.unsupportedRules) repeating event\(f.unsupportedRules == 1 ? "" : "s") read as one day" : ""
+        return "By URL \u{2022} \(synced)\(extra)"
     }
 
     func addFeedLink(_ role: CalendarFeed.Role) -> some View {
@@ -713,7 +713,7 @@ struct DaysOffSide: View {
         let found = foundThisCycle
         let when = model.lastCalendarSync.map { Fmt.age(Clock.now().timeIntervalSince($0)) } ?? "not yet"
         let err = model.calendarAuth == .denied
-        return Text("Last synced \(err ? (model.lastCalendarSync.map { Fmt.clockAMPM($0, tz: TimeZone.current) } ?? "never") : when) \u{00B7} \(found) day\(found == 1 ? "" : "s") off found this cycle")
+        return Text("Last synced \(err ? (model.lastCalendarSync.map { Fmt.clockAMPM($0, tz: TimeZone.current) } ?? "never") : when) \u{2022} \(found) day\(found == 1 ? "" : "s") off found this cycle")
             .font(.system(size: 11))
             .foregroundStyle(err ? DayOffColors.warnText(scheme == .dark) : .secondary)
     }
@@ -771,7 +771,7 @@ struct DayCard: View {
         let f = DateFormatter()
         f.timeZone = DaysOffView.cal.timeZone
         f.dateFormat = "EEEE, MMMM d"
-        return f.string(from: d) + (isToday ? " \u{00B7} today" : "")
+        return f.string(from: d) + (isToday ? " \u{2022} today" : "")
     }
 
     var body: some View {

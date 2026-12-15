@@ -90,10 +90,10 @@ func printStatus(_ s: Status) {
         print("No reading yet.\(s.lastError.map { " Last error: \($0)" } ?? "") Is \(Brand.name).app running?")
         return
     }
-    print(([d.headline] + d.paceLines + d.noteLines).joined(separator: " \u{00B7} "))
+    print(([d.headline] + d.paceLines + d.noteLines).joined(separator: " \u{2022} "))
     if !d.todayLabel.isEmpty { print(d.todayLabel) }
     print(d.caption)
-    print("Cap used \(d.capUsed) \u{00B7} Workdays left \(d.workdaysLeft) \u{00B7} Resets \(d.resets)")
+    print("Cap used \(d.capUsed) \u{2022} Workdays left \(d.workdaysLeft) \u{2022} Resets \(d.resets)")
     print("Reading \(d.reading) from \(Reading.sourceLabel(r.source))\(s.stale ? " (stale)" : "")")
     if let n = d.notice { print(n) }
     if let l = s.logged { print(l.line) }
