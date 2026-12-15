@@ -51,6 +51,20 @@ enum Snapshot {
                     }
                 }
             }
+            if Env.all["TAKTI_SNAPSHOT_HOVER_ID"] != nil {
+                // One hovered day cell beside its resting neighbors, and a hovered switch
+                // beside a resting one (the switch pair is drawn with the same modifier).
+                DaysOffFixture.write(model)
+                model.loadFixtureCalendars("1")
+                for dark in [false, true] {
+                    let mode = dark ? "dark" : "light"
+                    host(DaysOffView(model: model, selected: nil, rangeFrom: nil, rangeTo: nil, rangeHalf: false),
+                         width: 1130, height: 600, dark: dark, to: "\(dir)/\(tag)hover-cell-\(mode).png")
+                    host(SwitchPair(), width: 160, height: 60, dark: dark, to: "\(dir)/\(tag)hover-switch-\(mode).png")
+                }
+                NSApp.terminate(nil)
+                return
+            }
             if Hover.forced {
                 // Every hover state drawn at once: popover, Days off and Settings, light and dark.
                 DaysOffFixture.write(model)
@@ -221,5 +235,23 @@ enum DaysOffFixture {
         try? JSON.write([CalendarFeed](), to: model.engine.paths.feeds)
         model.engine.saveCalendarDaysCache(CalendarDaysCache(days: [:], at: Clock.now()))
         model.recompute()
+    }
+}
+
+/// Snapshot aid: two switches, off and on, each resting then hovered.
+struct SwitchPair: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 16) {
+                Toggle("", isOn: .constant(false)).toggleStyle(CompSwitchStyle(name: "Example"))
+                Toggle("", isOn: .constant(false)).toggleStyle(CompSwitchStyle(hoverID: Hover.forcedID, name: "Example"))
+            }
+            HStack(spacing: 16) {
+                Toggle("", isOn: .constant(true)).toggleStyle(CompSwitchStyle(name: "Example"))
+                Toggle("", isOn: .constant(true)).toggleStyle(CompSwitchStyle(hoverID: Hover.forcedID, name: "Example"))
+            }
+        }
+        .labelsHidden()
+        .padding(8)
     }
 }

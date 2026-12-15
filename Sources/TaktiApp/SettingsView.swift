@@ -281,6 +281,8 @@ struct EntryField: View {
 
 /// The comps' switch: 32 by 18 pt, dark when on in light mode and light when on in dark mode.
 struct CompSwitchStyle: ToggleStyle {
+    /// Names the switch for TAKTI_SNAPSHOT_HOVER_ID (snapshots only).
+    var hoverID: String? = nil
     let name: String
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
@@ -296,7 +298,7 @@ struct CompSwitchStyle: ToggleStyle {
                     .frame(width: 14, height: 14).padding(2)
             }
             .frame(width: 32, height: 18)
-            .hoverFill(Capsule())
+            .hoverFill(Capsule(), filled: on, id: hoverID)
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.5)

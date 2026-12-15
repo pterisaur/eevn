@@ -401,7 +401,7 @@ struct DaysOffMonth: View {
             }
         }
         .contentShape(Rectangle())
-        .hoverFill(Rectangle())
+        .hoverFill(Rectangle(), id: key)
         .onTapGesture {
             if NSEvent.modifierFlags.contains(.shift), let a = selected ?? rangeFrom {
                 rangeFrom = min(a, key); rangeTo = max(a, key); selected = nil
