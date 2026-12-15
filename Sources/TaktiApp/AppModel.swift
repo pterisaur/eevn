@@ -65,6 +65,8 @@ final class AppModel: ObservableObject {
         status = engine.status(write: false)
         recompute()
         loadFixtureCalendars()
+        // Test aid: a fixed notification permission for snapshots (smoke runs never ask macOS).
+        if smoke, let n = Env.all["TAKTI_NOTIFICATIONS"] { notificationState = NotificationState(state: n, error: nil) }
         if !smoke {
             carryOverFromHiljaa()
             applyOpenAtLogin()
@@ -86,6 +88,10 @@ final class AppModel: ObservableObject {
                 await self.loadCalendars()
                 await self.syncFeedsForKeywords()
             }
+        })
+        observers.append(dnc.addObserver(forName: AlertTest.request, object: nil, queue: .main) { [weak self] n in
+            let names = n.object as? String
+            Task { @MainActor in await self?.postTestAlerts(names) }
         })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -487,53 +493,153 @@ final class AppModel: ObservableObject {
         if p.autoRepace {
             // Auto mode: when today goes over (that is also when it re-paces), and when the
             // daily allowance drops below half the original plan.
-            if p.mode == .autoWentOver, engine.dueAlerts(st, thresholds: [1.0]).contains(1.0) { notifyOver(st) }
-            if settings.lowAllowanceAlert, p.share < p.originalShare / 2, engine.driftDue(st, workdays: nil) == false {
-                notifyLow(st)
-            }
+            if p.mode == .autoWentOver, engine.pendingAlerts(st, thresholds: [1.0]).contains(1.0) { notifyOver(st) }
+            if settings.lowAllowanceAlert, p.share < p.originalShare / 2 { notifyLow(st) }
             return
         }
-        if let top = engine.dueAlerts(st, thresholds: settings.alertThresholds).max() { notify(top, st) }
-        if engine.driftDue(st, workdays: settings.driftAlertWorkdays) { notifyDrift(st) }
+        // Every share crossed and not yet shown is recorded once the top one is accepted.
+        let due = engine.pendingAlerts(st, thresholds: settings.alertThresholds)
+        if let top = due.max() { notify(top, st, record: due) }
+        if engine.driftPending(st, workdays: settings.driftAlertWorkdays) { notifyDrift(st) }
     }
 
-    private func post(_ id: String, _ title: String, _ body: String) {
+    /// Posts a notification. Only when permission allows alerts and macOS accepted it are
+    /// `record` (the alerts.json keys) marked as shown today, so a dropped alert is tried again.
+    private func post(_ id: String, _ a: AlertText, record: [Double] = [], date: String? = nil, done: (@MainActor () -> Void)? = nil) {
+        // Not posted (and not recorded, so it is tried again) until permission is known to allow it.
+        guard notificationState?.allowsAlerts == true else {
+            Self.log("notification \(id) held: alerts not allowed (\(notificationState?.state ?? "permission not checked yet"))")
+            return
+        }
         let c = UNMutableNotificationContent()
-        c.title = title
-        c.body = body
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(Brand.bundleID).\(id)", content: c, trigger: nil))
+        c.title = a.title
+        c.body = a.body
+        let req = UNNotificationRequest(identifier: "\(Brand.bundleID).\(id)", content: c, trigger: nil)
+        UNUserNotificationCenter.current().add(req) { [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error {
+                    Self.log("notification \(id) not accepted: \(Self.describe(error))")
+                    return
+                }
+                guard self.notificationState?.allowsAlerts == true else {
+                    Self.log("notification \(id) accepted but alerts are not allowed (\(self.notificationState?.state ?? "unknown"))")
+                    return
+                }
+                if let date { self.engine.recordFired(record, date: date) }
+                done?()
+            }
+        }
+    }
+
+    // MARK: Notification permission
+
+    @Published private(set) var notificationState: NotificationState?
+
+    static func log(_ s: String) {
+        NSLog("Takti: %@", s)
+    }
+
+    static func describe(_ e: Error) -> String {
+        let n = e as NSError
+        return "\(n.domain) \(n.code): \(n.localizedDescription)"
+    }
+
+    /// Asks macOS for permission (it prompts only the first time), then records the answer.
+    /// Called once the app has finished launching.
+    func requestNotificationPermission() async {
+        guard !smoke else { return }
+        do {
+            let ok = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            Self.log("notification permission request answered: \(ok)")
+            await checkNotificationPermission()
+        } catch {
+            Self.log("notification permission request failed: \(Self.describe(error))")
+            saveNotificationState(NotificationState(state: "error", error: Self.describe(error)))
+        }
+    }
+
+    /// Reads the current permission without asking (Settings opening, the app coming forward).
+    func checkNotificationPermission() async {
+        guard !smoke else { return }
+        let s = await UNUserNotificationCenter.current().notificationSettings()
+        let state: String
+        switch s.authorizationStatus {
+        case .authorized: state = "authorized"
+        case .provisional: state = "provisional"
+        case .denied: state = "denied"
+        case .notDetermined: state = "notDetermined"
+        default: state = "authorized"
+        }
+        // Keep an earlier request error while macOS still reports nothing decided.
+        if state == "notDetermined", notificationState?.state == "error" { return }
+        saveNotificationState(NotificationState(state: state))
+    }
+
+    private func saveNotificationState(_ n: NotificationState) {
+        if notificationState?.state != n.state || notificationState?.error != n.error {
+            Self.log("notification permission: \(n.state)\(n.error.map { " (\($0))" } ?? "")")
+        }
+        let wasAllowed = notificationState?.allowsAlerts == true
+        notificationState = n
+        try? JSON.write(n, to: engine.paths.notifications)
+        // Alerts held while permission was unknown are checked again now.
+        if n.allowsAlerts && !wasAllowed { recompute() } else { engine.status() }
+    }
+
+    /// Opens System Settings › Notifications at Takti's entry (or the list, on older systems).
+    static func openNotificationSettings() {
+        let id = Brand.bundleID
+        let urls = ["x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)",
+                    "x-apple.systempreferences:com.apple.preference.notifications"]
+        for u in urls { if let url = URL(string: u), NSWorkspace.shared.open(url) { return } }
     }
 
     private var lowAlertDay: String?
 
     private func notifyLow(_ st: Status) {
         guard let p = st.plan, lowAlertDay != p.today else { return }
-        lowAlertDay = p.today
-        post("low.\(p.today)", "Claude budget: daily allowance below half the plan",
-             "\(Money.whole(Rounded.whole(p.share))) a day now; the plan was \(Money.whole(Rounded.whole(p.originalShare))).")
+        let day = p.today
+        post("low.\(day)", .low(share: Rounded.whole(p.share), originalShare: Rounded.whole(p.originalShare))) { [weak self] in
+            self?.lowAlertDay = day
+        }
     }
 
     private func notifyOver(_ st: Status) {
         guard let p = st.plan, let t = Rounded.today(p) else { return }
-        post("over.\(p.today)", "Claude budget: today went over",
-             "\(Money.whole(t.spent)) of \(Money.whole(t.allowance)). Re-paced: \(Money.whole(Rounded.whole(p.futureShare))) a day from tomorrow.")
+        post("over.\(p.today)", .over(spent: t.spent, allowance: t.allowance, futureShare: Rounded.whole(p.futureShare)),
+             record: [1.0], date: st.today?.date)
     }
 
     private func notifyDrift(_ st: Status) {
         guard let p = st.plan else { return }
-        post("drift.\(p.today)", "Claude budget: \(Rounded.workdays(p.workdaysDelta)) workdays ahead of pace",
-             "Ahead-of-pace alert. Re-pace to spread what's left over the remaining workdays.")
+        post("drift.\(p.today)", .ahead(workdays: p.workdaysDelta), record: [Engine.driftKey], date: st.today?.date)
     }
 
-    private func notify(_ threshold: Double, _ st: Status) {
+    private func notify(_ threshold: Double, _ st: Status, record: [Double]) {
         guard let p = st.plan, let t = Rounded.today(p) else { return }
-        if threshold >= 1 {
-            post("\(p.today).\(threshold)", "Claude budget: today's allowance is used up",
-                 "Spent \(Money.whole(t.spent)) of \(Money.whole(t.allowance)). More today comes off the end of the month.")
-        } else {
-            post("\(p.today).\(threshold)", "Claude budget: \(Int(threshold * 100))% of today used",
-                 "\(Money.whole(max(0, t.left))) left of \(Money.whole(t.allowance)) today.")
+        post("\(p.today).\(threshold)", .used(threshold, spent: t.spent, left: t.left, allowance: t.allowance),
+             record: record, date: st.today?.date)
+    }
+
+    /// `takti alerts test [name]`: posts the samples whatever the settings say, outside the
+    /// once-a-day bookkeeping (nothing is saved), and answers the command line with what happened.
+    func postTestAlerts(_ names: String?) async {
+        let kinds = AlertTest.parse(names) ?? AlertTest.Kind.allCases
+        if notificationState == nil || notificationState?.state == "notDetermined" { await requestNotificationPermission() }
+        await checkNotificationPermission()
+        let reply: AlertTest.Reply
+        switch notificationState?.state {
+        case "denied": reply = .denied
+        case "notDetermined", "error": reply = .notDetermined
+        default: reply = .posted
         }
+        if reply == .posted {
+            let n = AlertTest.Numbers(plan: status.plan, thresholds: settings.alertThresholds)
+            for k in kinds { post("test.\(k.rawValue).\(Date().timeIntervalSince1970)", AlertTest.text(k, n)) }
+        }
+        DistributedNotificationCenter.default().postNotificationName(
+            AlertTest.reply, object: "\(reply.rawValue) \(kinds.count)", userInfo: nil, deliverImmediately: true)
     }
 
     /// Saved as a setting (logged, undoable, settable from the command line), then applied.

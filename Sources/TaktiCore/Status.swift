@@ -57,6 +57,9 @@ public struct Status: Codable, Equatable, Sendable {
     public var diagnostics: String? = nil
     /// Logged cost (est.) from Claude Code's logs on this Mac, when a scan exists.
     public var logged: LoggedInfo? = nil
+    /// Notification permission as the app last saw it: authorized, provisional, denied,
+    /// notDetermined, or "error: ..." (nil until the app has asked).
+    public var notifications: NotificationState? = nil
 
     public struct LoggedInfo: Codable, Equatable, Sendable {
         /// The cycle's first date; the month total counts from here.

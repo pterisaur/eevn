@@ -352,6 +352,12 @@ struct PopoverWindowFitter: NSViewRepresentable {
 
     @MainActor static func fit(_ window: NSWindow?, height measured: CGFloat? = nil) {
         guard let w = window, let content = w.contentView else { return }
+        if let p = w as? TaktiPanel {
+            // Takti's own panel: it keeps room around the content for its shadow.
+            let h = measured ?? p.host.fittingSize.height
+            if h > 1 { p.fitContent(height: h) }
+            return
+        }
         content.layoutSubtreeIfNeeded()
         let h = measured ?? content.fittingSize.height
         guard h > 1 else { return }
@@ -365,5 +371,8 @@ struct PopoverWindowFitter: NSViewRepresentable {
         f.size.height = h
         f.origin.y = top - h
         w.setFrame(f, display: true, animate: false)
+        // The system's window shadow is drawn from the window's shape when it was last
+        // computed; without this it keeps the old height and looks cut off after a resize.
+        w.invalidateShadow()
     }
 }

@@ -2,29 +2,37 @@ import TaktiCore
 import PaceCore
 import SwiftUI
 
+/// Owns the model and the menu bar panel (PanelController: Takti's own status item and
+/// borderless panel, in place of MenuBarExtra's window).
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = AppModel()
+    var panel: PanelController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // A menu bar app keeps running with no window open; hiding the panel must not quit it.
+        ProcessInfo.processInfo.disableAutomaticTermination("Takti lives in the menu bar")
+        panel = PanelController(model: model)
+        PanelCheck.runIfRequested(self)
+        // Notification permission is asked once the app is running (not while it starts),
+        // and its answer, or the error, is logged and kept in status.json.
+        Task { await model.requestNotificationPermission() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
 @main
 struct TaktiApp: App {
-    @StateObject private var model = AppModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra {
-            PopoverView(model: model)
-        } label: {
-            // The mark is a template image and the amount is the status item's own title, so the
-            // system colors both alike on light, dark and wallpaper-tinted menu bars. No pace color
-            // here; pace color lives in the popover. The 4 pt gap is part of the image: status
-            // items ignore HStack spacing.
-            HStack(spacing: 0) {
-                Image(nsImage: model.menuImage).renderingMode(.template)
-                Text(model.status.menuText).monospacedDigit()
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.menuAccessibility)
-        }
-        .menuBarExtraStyle(.window)
+        // Kept, never inserted: it keeps Takti a menu bar app, so no window opens at launch.
+        // The status item and panel are PanelController's.
+        MenuBarExtra(Brand.name, isInserted: .constant(false)) { EmptyView() }
 
         Window(Brand.name, id: "details") {
-            DetailsWindow(model: model)
+            DetailsWindow(model: delegate.model)
         }
         .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1130, height: 700)

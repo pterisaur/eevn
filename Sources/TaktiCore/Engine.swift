@@ -11,6 +11,36 @@ public enum Signals {
     }
 }
 
+/// Notification permission, written by the app (it alone can ask macOS) and read into
+/// status.json, so `takti status --json` and `takti alerts test` can say why alerts are silent.
+public struct NotificationState: Codable, Equatable, Sendable {
+    /// authorized, provisional, denied, notDetermined, or error.
+    public var state: String
+    /// The error from the request, when there was one (domain, code and message).
+    public var error: String?
+    public var checkedAt: Date
+
+    public init(state: String, error: String? = nil, checkedAt: Date = Date()) {
+        self.state = state
+        self.error = error
+        self.checkedAt = checkedAt
+    }
+
+    /// Alerts can show.
+    public var allowsAlerts: Bool { state == "authorized" || state == "provisional" }
+
+    /// One line for people: what it means and, when alerts are silent, where to allow them.
+    public var summary: String {
+        switch state {
+        case "authorized": return "notifications allowed"
+        case "provisional": return "notifications allowed quietly (they go to Notification Center only)"
+        case "denied": return "notifications are turned off for \(Brand.name); allow them in \(AlertTest.whereToAllow)"
+        case "notDetermined": return "\(Brand.name) has not been allowed to show notifications yet; allow them in \(AlertTest.whereToAllow)"
+        default: return "the notification permission request failed (\(error ?? "no detail")); alerts cannot show"
+        }
+    }
+}
+
 public struct AlertState: Codable, Equatable, Sendable {
     public var date: String
     public var fired: [Double]
@@ -107,14 +137,35 @@ public struct Engine: Sendable {
                                  calendar: calendar(now: now), now: now)
     }
 
-    /// True once per day when spending first runs more than `workdays` over plan.
-    public func driftDue(_ st: Status, workdays: Double?) -> Bool {
+    /// The ahead-of-pace alert's key in alerts.json.
+    public static let driftKey: Double = -1
+
+    /// True when spending runs more than `workdays` over plan and that alert has not been
+    /// shown today. Records nothing: the app records it once the notification was accepted.
+    public func driftPending(_ st: Status, workdays: Double?) -> Bool {
         guard let w = workdays, !st.stale, let t = st.today, let p = st.plan, !p.autoRepace, p.workdaysDelta > w else { return false }
-        var state = JSON.read(AlertState.self, from: paths.alerts) ?? AlertState(date: t.date, fired: [])
-        if state.date != t.date { state = AlertState(date: t.date, fired: []) }
-        guard !state.fired.contains(-1) else { return false }
-        state.fired.append(-1)
+        return !firedToday(date: t.date).contains(Self.driftKey)
+    }
+
+    /// The alerts already shown today (share thresholds, and driftKey for ahead of pace).
+    public func firedToday(date: String) -> [Double] {
+        guard let s = JSON.read(AlertState.self, from: paths.alerts), s.date == date else { return [] }
+        return s.fired
+    }
+
+    /// Records alerts as shown today; call only once macOS accepted the notification.
+    public func recordFired(_ keys: [Double], date: String) {
+        guard !keys.isEmpty else { return }
+        var state = JSON.read(AlertState.self, from: paths.alerts) ?? AlertState(date: date, fired: [])
+        if state.date != date { state = AlertState(date: date, fired: []) }
+        state.fired += keys.filter { !state.fired.contains($0) }
         try? JSON.write(state, to: paths.alerts)
+    }
+
+    /// True once per day when spending first runs more than `workdays` over plan (and records it).
+    public func driftDue(_ st: Status, workdays: Double?) -> Bool {
+        guard driftPending(st, workdays: workdays), let t = st.today else { return false }
+        recordFired([Self.driftKey], date: t.date)
         return true
     }
 
@@ -132,6 +183,7 @@ public struct Engine: Sendable {
             s.logged = Status.LoggedInfo.build(report: rep, today: cal.clock(now).date, since: since)
         }
         s.lastError = s.lastError.map(Redact.addresses)
+        s.notifications = JSON.read(NotificationState.self, from: paths.notifications)
         if write { try? JSON.write(s, to: paths.status) }
         return s
     }
@@ -244,14 +296,16 @@ public struct Engine: Sendable {
 
     /// Thresholds newly crossed today (each fires once per day). Never fires on stale data.
     public func dueAlerts(_ st: Status, thresholds: [Double]) -> [Double] {
-        guard !st.stale, let t = st.today, t.isWorkday, let used = t.allowanceUsedPercent else { return [] }
-        var state = JSON.read(AlertState.self, from: paths.alerts) ?? AlertState(date: t.date, fired: [])
-        if state.date != t.date { state = AlertState(date: t.date, fired: []) }
-        let due = thresholds.sorted().filter { used / 100 >= $0 && !state.fired.contains($0) }
-        if !due.isEmpty {
-            state.fired += due
-            try? JSON.write(state, to: paths.alerts)
-        }
+        let due = pendingAlerts(st, thresholds: thresholds)
+        if let t = st.today { recordFired(due, date: t.date) }
         return due
+    }
+
+    /// Thresholds crossed today and not yet shown. Records nothing: the app records them
+    /// once the notification was accepted, so a dropped notification is tried again.
+    public func pendingAlerts(_ st: Status, thresholds: [Double]) -> [Double] {
+        guard !st.stale, let t = st.today, t.isWorkday, let used = t.allowanceUsedPercent else { return [] }
+        let fired = firedToday(date: t.date)
+        return thresholds.sorted().filter { used / 100 >= $0 && !fired.contains($0) }
     }
 }

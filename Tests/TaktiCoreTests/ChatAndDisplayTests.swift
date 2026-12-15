@@ -35,8 +35,20 @@ final class ChatAndDisplayTests: XCTestCase {
         for name in ["behind", "on", "mostly", "far"] {
             let (p, past) = bpState(name)
             let c = ChatLine.build(plan: p, words: words(p), pastSpends: past, stale: false, ageMinutes: 1)
-            XCTAssertEqual(c.text + "\n" + (c.row ?? ""), BPGolden.output["\(name)/emoji"], name)
+            XCTAssertEqual(ChatLine.oneLine(text: c.text, row: c.row), BPGolden.output["\(name)/emoji"], name)
         }
+    }
+
+    func testOneLineAndTheme() {
+        XCTAssertEqual(ChatLine.oneLine(text: "\u{1F534} Claude budget: monthly cap used up, $40 over", row: nil),
+                       "\u{1F534} Claude budget: monthly cap used up, $40 over")
+        XCTAssertEqual(ChatLine.oneLine(text: "\u{1F7E3} Claude budget: $86 of $131 today \u{2022} on pace", row: "Today ab|cd"),
+                       "\u{1F7E3} Claude budget Today ab|cd $86 of $131 today \u{2022} on pace")
+        XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "0;15"), true)
+        XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "0;default;7"), true)
+        XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "15;0"), false)
+        XCTAssertNil(StatusLineTheme.isLight(colorfgbg: nil))
+        XCTAssertNil(StatusLineTheme.isLight(colorfgbg: "x"))
     }
 
     func testStatusLinesMatchTheReferenceScript() {
@@ -71,10 +83,11 @@ final class ChatAndDisplayTests: XCTestCase {
     func testChatRowRules() {
         let (on, _) = bpState("on")
         let row = ChatLine.build(plan: on, words: words(on), pastSpends: [], stale: false, ageMinutes: 1).row!
-        // 10 cells plus the pin, one space between each; the pin does not replace a cell.
-        let cells = row.dropFirst("Today ".count).split(separator: " ")
+        // 10 cells plus the "|" pace mark, no spaces; the mark does not replace a cell.
+        let cells = Array(row.dropFirst("Today ".count))
         XCTAssertEqual(cells.count, 11)
-        XCTAssertEqual(cells.filter { $0 == "\u{1F4CD}" }.count, 1)
+        XCTAssertEqual(cells.filter { $0 == "|" }.count, 1)
+        XCTAssertFalse(row.dropFirst("Today ".count).contains(" "))
         XCTAssertFalse(row.contains("\u{1F525}"))
         // Month view only once today is past its allowance.
         XCTAssertFalse(ChatLine.monthView(on))

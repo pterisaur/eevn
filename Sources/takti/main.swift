@@ -31,9 +31,16 @@ Usage:
   \(Brand.cliName) undo                     Undo the most recent setting change
   \(Brand.cliName) hours START END          Workday hours, e.g. 8 17 or 8:30 17
   \(Brand.cliName) log                      Recent setting changes and who made them
-  \(Brand.cliName) line [--short]           The chat line and its row (--short: the text only)
-  \(Brand.cliName) statusline [--light]     The terminal status line, in true color
+  \(Brand.cliName) line [--short]           The chat line, one row (--short: the text only)
+  \(Brand.cliName) statusline [--light|--dark]  The terminal status line, in true color (default:
+                                    the terminal's background from COLORFGBG, else dark)
   \(Brand.cliName) hook start|prompt        Claude Code hook JSON carrying the chat line
+  \(Brand.cliName) alerts test [NAME]       Show an alert as a real notification, titled "(test)", with
+                                    numbers from the current reading. NAME: over, low, first,
+                                    second or ahead; none shows all five. Shown whatever the alert
+                                    settings say; changes no setting, data or once-a-day limit.
+                                    (Alert settings: first-alert 50 to 95, second-alert 80 to 200
+                                    percent of today's allowance; see `settings keys`.)
 
 Options:
   --source NAME   Who is making the change, for the log (default: $TAKTI_SOURCE or "cli")
@@ -56,7 +63,13 @@ func flag(_ f: String) -> Bool {
 }
 let json = flag("--json")
 let short = flag("--short")
-let light = flag("--light")
+/// The status line's palette: --light or --dark, else the terminal's background from
+/// COLORFGBG ("15;0" is light text on a dark background), else dark.
+let light: Bool = {
+    if flag("--light") { return true }
+    if flag("--dark") { return false }
+    return StatusLineTheme.isLight(colorfgbg: ProcessInfo.processInfo.environment["COLORFGBG"]) ?? false
+}()
 let dryRun = flag("--dry-run")
 let worked = flag("--worked")
 let half = flag("--half")
@@ -104,8 +117,8 @@ func printStatus(_ s: Status) {
 
 /// The chat line and its one row. Chat lines say "Claude budget", never the app name.
 func chatLine(_ s: Status) -> String {
-    guard !short, let row = s.row else { return s.line }
-    return s.line + "\n" + row
+    guard !short else { return s.line }
+    return ChatLine.oneLine(text: s.line, row: s.row)
 }
 
 func pastSpends(_ s: Status) -> [Double] {
@@ -360,6 +373,41 @@ case "hook":
     let out: [String: Any] = ["hookSpecificOutput": ["hookEventName": event, "additionalContext": lead + chatLine(st)]]
     let data = try! JSONSerialization.data(withJSONObject: out, options: [.withoutEscapingSlashes])
     print(String(decoding: data, as: UTF8.self))
+case "alerts":
+    guard args.dropFirst().first == "test" else { fail(usage) }
+    let name = args.dropFirst(2).first(where: { !$0.hasPrefix("--") })
+    guard let kinds = AlertTest.parse(name) else { fail("unknown alert \"\(name ?? "")\"; use one of: \(AlertTest.names)") }
+    // First what the real alerts would do now, and why any would be skipped.
+    let st = engine.status(write: false)
+    let set = engine.settingsStore.load()
+    let fired = st.today.map { engine.firedToday(date: $0.date) } ?? []
+    print("Notifications: \(st.notifications?.summary ?? "not checked yet (\(Brand.name) records this when it starts)")")
+    print("The real alerts right now:")
+    for k in kinds {
+        let why = AlertTest.skipReason(k, status: st, settings: set, fired: fired)
+        print("  \(k.rawValue): \(why.map { "skipped, \($0)" } ?? "would show")")
+    }
+    // Notifications come from the app, so the app posts them and answers.
+    var answer: String?
+    let obs = DistributedNotificationCenter.default().addObserver(forName: AlertTest.reply, object: nil, queue: nil) { n in
+        answer = n.object as? String ?? ""
+    }
+    DistributedNotificationCenter.default().postNotificationName(
+        AlertTest.request, object: name?.lowercased(), userInfo: nil, deliverImmediately: true)
+    let until = Date().addingTimeInterval(5)
+    while answer == nil, Date() < until { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+    DistributedNotificationCenter.default().removeObserver(obs)
+    let reply = answer?.split(separator: " ").first.map(String.init)
+    switch reply.flatMap(AlertTest.Reply.init(rawValue:)) {
+    case .posted?:
+        print("OK: showed \(kinds.map(\.rawValue).joined(separator: ", ")) as test notifications")
+    case .denied?:
+        fail("notifications are turned off for \(Brand.name). Allow them in \(AlertTest.whereToAllow).")
+    case .notDetermined?:
+        fail("\(Brand.name) has not been allowed to show notifications yet. Allow them in \(AlertTest.whereToAllow).")
+    case nil:
+        fail("\(Brand.name) did not answer. Open \(Brand.name) (it shows the notifications), then run this again.")
+    }
 case "help", "-h", "--help":
     print(usage)
 default:

@@ -54,6 +54,22 @@ struct SettingsView: View {
                     }
                 }
                 group("Alerts") {
+                    if let n = model.notificationState, !n.allowsAlerts {
+                        // Why alerts are silent, with the way to fix it.
+                        HStack(spacing: 8) {
+                            Text(n.state == "denied" ? "Notifications are off for Takti, so alerts can\u{2019}t show."
+                                 : n.state == "error" ? "macOS didn\u{2019}t let Takti ask to show notifications, so alerts can\u{2019}t show."
+                                 : "Takti isn\u{2019}t allowed to show notifications yet, so alerts can\u{2019}t show.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .help(n.error ?? "")
+                            Spacer(minLength: 8)
+                            Button("Open Notifications") { AppModel.openNotificationSettings() }
+                                .controlSize(.small)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                    }
                     SettingRow("First alert", "A notification when today\u{2019}s spend reaches this share of today\u{2019}s allowance.") {
                         EntryField(text: "\(threshold(0))", width: 52, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(0, "first alert", Int($0)) }
                         unit("% of today")
@@ -117,6 +133,8 @@ struct SettingsView: View {
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
         }
+        // Permission can change in System Settings while Takti runs.
+        .task { await model.checkNotificationPermission() }
     }
 
     func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {

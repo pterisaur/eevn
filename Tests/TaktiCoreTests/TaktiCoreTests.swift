@@ -106,6 +106,39 @@ final class TaktiCoreTests: XCTestCase {
         XCTAssertEqual(engine.dueAlerts(s, thresholds: [0.8, 1.0]), [])
     }
 
+    func testAlertRecordedOnlyOnceShown() {
+        engine.record(.success(Reading(takenAt: d("2026-12-10T23:55:00Z"), usedDollars: 500, limitDollars: 1250, source: "oauth")))
+        engine.record(.success(Reading(takenAt: d("2026-12-11T19:00:00Z"), usedDollars: 545, limitDollars: 1250, source: "oauth")))
+        let s = engine.status(now: d("2026-12-11T19:01:00Z"))
+        let date = s.today!.date
+        // Checking records nothing: a notification macOS dropped is tried again.
+        XCTAssertEqual(engine.pendingAlerts(s, thresholds: [0.8, 1.0]), [0.8])
+        XCTAssertEqual(engine.pendingAlerts(s, thresholds: [0.8, 1.0]), [0.8])
+        XCTAssertEqual(engine.firedToday(date: date), [])
+        XCTAssertEqual(AlertTest.skipReason(.first, status: s, settings: Settings(), fired: []), nil)
+        engine.recordFired([0.8], date: date)
+        XCTAssertEqual(engine.pendingAlerts(s, thresholds: [0.8, 1.0]), [])
+        XCTAssertEqual(AlertTest.skipReason(.first, status: s, settings: Settings(), fired: engine.firedToday(date: date)), "already shown today")
+        XCTAssertEqual(AlertTest.skipReason(.second, status: s, settings: Settings(), fired: [0.8]),
+                       "below its threshold (83% of today's allowance used, alert at 100%)")
+        XCTAssertEqual(AlertTest.skipReason(.over, status: s, settings: Settings(), fired: []),
+                       "auto re-pace is off (this alert is for auto re-pace; the first and second alerts apply)")
+        // Permission, as the app writes it, comes through in status.json.
+        try? JSON.write(NotificationState(state: "denied"), to: engine.paths.notifications)
+        let n = engine.status(now: d("2026-12-11T19:01:00Z")).notifications
+        XCTAssertEqual(n?.state, "denied")
+        XCTAssertEqual(n?.allowsAlerts, false)
+        XCTAssertEqual(n?.summary, "notifications are turned off for Takti; allow them in System Settings \u{203A} Notifications \u{203A} Takti")
+    }
+
+    func testSkipReasonsOffDayAndStale() {
+        engine.record(.success(Reading(takenAt: d("2026-12-11T19:00:00Z"), usedDollars: 560, limitDollars: 1250, source: "oauth")),
+                      now: d("2026-12-11T19:00:00Z"))
+        engine.record(.failure(FetchError("boom")), now: d("2026-12-11T19:05:00Z"))
+        let s = engine.status(now: d("2026-12-11T19:06:00Z"))
+        XCTAssertEqual(AlertTest.skipReason(.first, status: s, settings: Settings(), fired: []), "the reading is stale")
+    }
+
     func testUndoWalksBackOneChangeAtATime() throws {
         let s = engine.settingsStore
         try s.mutate(source: "cli", change: "A") { $0.daysOff.add("2026-12-14") }

@@ -1,8 +1,9 @@
 import Foundation
 import PaceCore
 
-/// The chat and status lines in "Cool to warm B+ vibrant": "<dot> Claude budget: ..." and
-/// one row, Today normally, This month only once today is past its allowance.
+/// The chat and status lines in "Cool to warm B+ vibrant" (Figma, Pace in Claude): one row,
+/// "<dot> Claude budget Today <cells>|<cells> $X of $Y today \u{2022} <pace>", or This month
+/// once today is past its allowance. "|" marks where pace says spending should be by now.
 /// The reference output is the design script bp.py; ChatLineTests pin it.
 public enum ChatLine {
     public static func dot(_ s: PaceState) -> String {
@@ -21,7 +22,8 @@ public enum ChatLine {
         }
     }
 
-    static let pin = "\u{1F4CD}"
+    /// Where pace says spending should be by now (the same mark in chat and the terminal).
+    static let pin = "|"
     static let white = "\u{2B1C}"
     static let usedUp = "\u{25AB}"
 
@@ -75,7 +77,7 @@ public enum ChatLine {
         let c = todayCells(p, t)
         var cells = Array(repeating: square(p.state), count: c.filled) + Array(repeating: white, count: 10 - c.filled)
         cells.insert(pin, at: min(cells.count, c.pin))
-        return "Today " + cells.joined(separator: " ")
+        return "Today " + cells.joined()
     }
 
     public static func monthRow(_ p: PlanResult, pastSpends: [Double]) -> String {
@@ -85,7 +87,14 @@ public enum ChatLine {
             + [pin]
             + Array(repeating: white, count: p.futureWorkdays.count - used)
             + Array(repeating: usedUp, count: used)
-        return "This month " + cells.joined(separator: " ")
+        return "This month " + cells.joined()
+    }
+
+    /// The chat line as one row, in the design's order: dot, "Claude budget", the row, then the
+    /// words. A line with no row (cap used up, a day off, a new month) keeps its text as is.
+    public static func oneLine(text: String, row: String?) -> String {
+        guard let row, let r = text.range(of: " Claude budget: ") else { return text }
+        return "\(text[..<r.lowerBound]) Claude budget \(row) \(text[r.upperBound...])"
     }
 
     // MARK: Terminal status line
@@ -108,7 +117,7 @@ public enum ChatLine {
             for s in pastSpends + [todayShown] {
                 out += esc(Palette.bar(height: Heights.colorHeight(s, originalShare: p.originalShare), line: Heights.colorLine, dark: dark)) + "\u{2589}"
             }
-            out += "\u{1B}[0;1m\u{2502}"
+            out += "\u{1B}[0;1m\(pin)"
             let used = p.futureBudgets.filter { $0 <= 0.005 }.count
             out += String(repeating: esc(un) + "\u{2589}", count: p.futureWorkdays.count - used)
             out += String(repeating: esc(un) + "\u{2581}", count: used)
@@ -117,9 +126,11 @@ public enum ChatLine {
             let pc = Palette.pace(p.state, dark: dark)
             out += "\u{1B}[0mToday "
             for i in 0..<10 {
-                if i == c.pin { out += "\u{1B}[0;1m\u{2502}" }
+                if i == c.pin { out += "\u{1B}[0;1m\(pin)" }
                 out += esc(i < c.filled ? pc : un) + "\u{2589}"
             }
+            // At or past the end of the workday the mark sits after the last cell.
+            if c.pin >= 10 { out += "\u{1B}[0;1m\(pin)" }
         }
         return "\(lead) Claude budget \(out)\u{1B}[0m  \(rest)"
     }

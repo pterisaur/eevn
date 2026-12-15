@@ -21,6 +21,10 @@ scripts/bundle.sh
 
 `scripts/bundle.sh` builds `build/Takti.app` and the `build/takti` command line tool. It signs them with a local certificate named "Hiljaa Local Signing" when that certificate is in your keychain, and signs them ad hoc otherwise. To use it, copy `Takti.app` to Applications and `takti` to a folder on your PATH.
 
+Keep `takti` outside the app bundle: on a case-insensitive disk, `Takti.app/Contents/MacOS/takti` is the app itself.
+
+Alerts come from the app, so allow Takti in System Settings › Notifications. `takti alerts test` shows each alert as a test notification and says whether notifications are allowed and why any real alert would be skipped right now.
+
 For an app icon, put a 1024 x 1024 PNG at `Icon/appicon-1024.png`, or point `TAKTI_ICON` at one, before running `scripts/bundle.sh`.
 
 ## Where its data lives

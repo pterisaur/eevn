@@ -24,6 +24,8 @@ public struct Paths: Sendable {
     public var status: URL { root.appendingPathComponent("status.json") }
     public var localToday: URL { root.appendingPathComponent("local-today.json") }
     public var alerts: URL { root.appendingPathComponent("alerts.json") }
+    /// Notification permission as the app last saw it (only the app can ask macOS).
+    public var notifications: URL { root.appendingPathComponent("notifications.json") }
     public var localReport: URL { root.appendingPathComponent("local-report.json") }
 
     /// Folder names used before the product was renamed, newest first. The first
