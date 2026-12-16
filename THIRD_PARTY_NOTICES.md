@@ -2,7 +2,7 @@
 
 ## CodexBar
 
-Parts of Takti's usage reading (the Claude Code sign-in read, the OAuth usage response and the CodexBar widget snapshot format) are adapted from CodexBar.
+Parts of Takti's usage reading are adapted from CodexBar: the no-prompt keychain query, the OAuth usage response format and the CodexBar widget snapshot format.
 
 MIT License
 
