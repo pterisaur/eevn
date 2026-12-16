@@ -129,12 +129,12 @@ public enum StatusBuilder {
                                        holidayCalendar: settings.holidayCalendarID)
         guard let r = file.reading else {
             var d = Display.empty
-            d.noteLines = ["\(Brand.name) reads your monthly cap from Claude Code\u{2019}s sign-in."]
+            d.noteLines = ["\(Brand.name) paces your monthly Claude cap."]
             let resets = Reading(takenAt: now, usedDollars: 0, limitDollars: 0, source: "").cycleResetsAt
             let n = cal.cycleWorkdays(resetsAt: resets)?.count ?? 0
             d.caption = "\(n) workdays this month \u{2022} height is each day\u{2019}s share"
             d.workdaysLeft = "\(n) this cycle"
-            d.notice = "Open Claude Code once on this Mac, then press Refresh. macOS will ask to allow access to the Claude Code sign-in."
+            d.notice = FirstRun.notice(lastError: file.fetch.lastError, attempted: file.fetch.lastAttemptAt != nil)
             return Status(app: Brand.name, version: Brand.version, generatedAt: now, state: "noData", stale: true,
                           lastError: file.fetch.lastError, menuText: "\u{2013}", reading: nil, today: nil, plan: nil,
                           display: d, line: "Claude budget: no monthly cap reading yet (is \(Brand.name).app running?)", row: nil,

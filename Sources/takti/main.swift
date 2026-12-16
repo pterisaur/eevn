@@ -100,7 +100,7 @@ func printStatus(_ s: Status) {
     if json { printJSON(s); return }
     let d = s.display
     guard let r = s.reading else {
-        print("No reading yet.\(s.lastError.map { " Last error: \($0)" } ?? "") Is \(Brand.name).app running?")
+        print("No reading yet. " + (s.lastError == nil ? "Is \(Brand.name).app running?" : FirstRun.notice(lastError: s.lastError, attempted: true)))
         return
     }
     print(([d.headline] + d.paceLines + d.noteLines).joined(separator: " \u{2022} "))

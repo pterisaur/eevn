@@ -122,7 +122,13 @@ struct MonthView: View {
                     .frame(maxWidth: 420, alignment: .leading)
             }
             if points.isEmpty {
-                Text("No monthly cap reading yet.").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("No monthly cap reading yet.").foregroundStyle(.secondary)
+                    if model.status.reading == nil, let n = model.status.display.notice {
+                        Text(n).foregroundStyle(.secondary).frame(maxWidth: 560, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             } else if showTable {
                 dayTable
             } else {
