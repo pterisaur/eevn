@@ -98,8 +98,16 @@ final class ChatAndDisplayTests: XCTestCase {
 
     func testThousandsOnlyWhenTooWide() {
         XCTAssertEqual(ChatLine.kilo(1011), "$1.0k")
+        // Exact halves round up.
+        XCTAssertEqual(ChatLine.kilo(1050), "$1.1k")
         XCTAssertEqual(ChatLine.kilo(1250), "$1.3k")
+        XCTAssertEqual(ChatLine.kilo(1950), "$2.0k")
+        XCTAssertEqual(ChatLine.kilo(1049), "$1.0k")
+        // From $9,950 whole thousands.
+        XCTAssertEqual(ChatLine.kilo(9949), "$9.9k")
+        XCTAssertEqual(ChatLine.kilo(9950), "$10k")
         XCTAssertEqual(ChatLine.kilo(12_400), "$12k")
+        XCTAssertEqual(ChatLine.kilo(12_500), "$13k")
         let (on, _) = bpState("on")
         let c = ChatLine.build(plan: on, words: words(on), pastSpends: [], stale: false, ageMinutes: 1)
         XCTAssertTrue(c.text.contains("$27 of $54"))

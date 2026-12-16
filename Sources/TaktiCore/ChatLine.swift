@@ -141,10 +141,15 @@ public enum ChatLine {
         }
     }
 
-    /// "$1.0k", "$12k": large amounts in thousands.
+    /// Large amounts in thousands, rounded half up with integer math on whole dollars:
+    /// $1,050 is "$1.1k", $1,250 is "$1.3k". Below $9,950 one decimal; from $9,950 (which
+    /// would round to 10.0) whole thousands: "$10k", "$12k".
     public static func kilo(_ n: Int) -> String {
-        let k = Double(n) / 1000
-        return k < 10 ? String(format: "$%.1fk", (k * 10).rounded() / 10) : "$\(Int(k.rounded()))k"
+        let sign = n < 0 ? "-" : ""
+        let m = abs(n)
+        let tenths = (m + 50) / 100
+        if tenths < 100 { return "\(sign)$\(tenths / 10).\(tenths % 10)k" }
+        return "\(sign)$\((m + 500) / 1000)k"
     }
 
     /// "<dot> Claude budget: $X of $Y  •  <pace>", in thousands only when the whole chat line
