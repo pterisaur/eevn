@@ -23,6 +23,14 @@ enum PanelCheck {
                 write()
             }
             func note(_ s: String) { lines.append("     \(s)"); write() }
+            // A check that needs Takti in front (the keyboard, or SwiftUI's accessibility tree,
+            // which it builds only for an active app) is skipped, not failed, when Takti could
+            // not come to the front, as when started over ssh outside the logged-in session.
+            var front = true
+            let noFront = "skipped: Takti could not come to the front (started outside the logged-in session, for example over ssh), so the keyboard and VoiceOver can't be checked"
+            func frontCheck(_ ok: Bool, _ what: String) {
+                if ok || front { check(ok, what) } else { lines.append("skip \(what): \(noFront)"); write() }
+            }
             let details: () -> Bool = { DetailsFront.window() != nil }
             // Fixtures only: never the real data folder.
             guard let home = Env.all["TAKTI_HOME"], !home.isEmpty else {
@@ -47,10 +55,22 @@ enum PanelCheck {
 
             await UICheck.pause(1.5)
             check(!NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }, "no window opens at launch")
+            // An empty test home gets a fixture reading, so the full panel shows (not the
+            // first-run text). It is written only inside TAKTI_HOME.
+            if d.model.engine.readingFile().reading == nil {
+                let now = Clock.now()
+                let next = Calendar.current.date(byAdding: .month, value: 1, to: Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: now)) ?? now)
+                d.model.engine.record(.success(Reading(takenAt: now, usedDollars: 600, limitDollars: 1250, source: "oauth", resetsAt: next)),
+                                      diagnostics: "self-check fixture reading")
+                note("empty test home: wrote a fixture reading ($600 of $1,250)")
+            }
             d.model.recompute()
             UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
             // SwiftUI builds its accessibility tree for an active app (or for VoiceOver).
             NSApp.activate(ignoringOtherApps: true)
+            await UICheck.pause(0.5)
+            front = NSApp.isActive
+            if !front { note("Takti is not the active app after asking to activate; checks that need it are skipped") }
 
             // The status item.
             let b = pc.item.button
@@ -68,7 +88,8 @@ enum PanelCheck {
             pc.handle(.iconClick)
             await UICheck.pause(0.8)
             let p = pc.panel
-            check(pc.state == .open && p.isVisible && p.isKeyWindow, "open: icon opens the panel, and it takes the keyboard")
+            check(pc.state == .open && p.isVisible, "open: icon opens the panel")
+            frontCheck(p.isKeyWindow, "open: the panel takes the keyboard")
             let content = p.convertToScreen(p.clip.frame)
             let want = PanelGeometry.contentFrame(anchor: r, size: content.size, visible: vis)
             // Window frames land on whole points, so up to 1 pt off the exact math.
@@ -88,7 +109,7 @@ enum PanelCheck {
             for _ in 0..<10 where UICheck.findFrame(p, label: "Details\u{2026}") == nil { await UICheck.pause(0.3) }
             var ax: [String] = []
             UICheck.walk(p, depth: 0, into: &ax)
-            check(UICheck.findFrame(p, label: "Details\u{2026}") != nil, "VoiceOver: panel content reachable (\(ax.count) elements)")
+            frontCheck(UICheck.findFrame(p, label: "Details\u{2026}") != nil, "VoiceOver: panel content reachable (\(ax.count) elements)")
             check((pc.accessibilityTarget as AnyObject?) === p.host, "VoiceOver: focus sent into the panel")
 
             // Resize in place.
@@ -190,12 +211,13 @@ enum PanelCheck {
                 check(w != nil && w === direct, "Details reuses its one window")
                 w?.close()
             } else {
-                check(false, "Details button found")
+                frontCheck(false, "Details button found (clicked through its accessibility frame)")
             }
             for t in DetailsFront.trace { note("trace: \(t)") }
             check(NSApp.isRunning, "app keeps running with the panel closed")
             restore()
-            lines.append(failures == 0 ? "result: pass" : "result: fail (\(failures))")
+            let skips = lines.filter { $0.hasPrefix("skip") }.count
+            lines.append(failures == 0 ? "result: pass\(skips > 0 ? " (\(skips) skipped)" : "")" : "result: fail (\(failures))")
             write()
             NSApp.terminate(nil)
         }
