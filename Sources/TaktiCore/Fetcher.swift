@@ -17,7 +17,6 @@ public actor UsageFetcher {
             let creds = try currentCredentials()
             diag.append("Sign-in: \(creds.origin), expires \(ClaudeCredentials.stamp(creds.expiresAt))")
             if creds.isExpired {
-                credentials = nil
                 diag.append("expired, not sent")
                 throw FetchError("The Claude Code sign-in has expired. Use Claude Code once to refresh it.")
             }
@@ -29,7 +28,12 @@ public actor UsageFetcher {
             } catch {
                 let code = (error as? FetchError)?.httpStatus
                 diag.append(code.map { "usage endpoint HTTP \($0)" } ?? "usage endpoint unreachable")
-                if code == 401 { credentials = nil }
+                if code == 401 {
+                    // The same token would be refused again: keep the refusal until Claude
+                    // Code changes its item, instead of reading it again every 5 minutes.
+                    credentials = nil
+                    lastOutcome = .failure(error)
+                }
                 throw error
             }
         } catch {
@@ -60,29 +64,29 @@ public actor UsageFetcher {
         return .failure(FetchError(problems.joined(separator: " Fallback: ")))
     }
 
-    /// The items as last read (names and dates), and that read's failure, if any.
+    /// The items as last seen (names and dates), and what reading them gave: a sign-in
+    /// (possibly expired), or the failure (none found, needs a password, refused with 401).
     private var lastItems: [ClaudeCredentials.Item]?
-    private var lastFailure: Error?
+    private var lastOutcome: Result<ClaudeCredentials, Error>?
 
     /// The secret is read again only when there is no usable sign-in in memory AND Claude Code
-    /// has changed its item since the last read (a new date or account). An expired or
-    /// refused sign-in is not re-read every 5 minutes.
+    /// has changed its item since the last read (a new date or account). An expired, refused
+    /// or unreadable sign-in is not read again every 5 minutes.
     private func currentCredentials() throws -> ClaudeCredentials {
         if let c = credentials, !c.isExpired { return c }
         let items = ClaudeCredentials.keychainItems()
-        if !items.isEmpty, items == lastItems {
-            if let c = credentials { return c }
-            if let e = lastFailure { throw e }
+        if !items.isEmpty, items == lastItems, let o = lastOutcome {
+            return try o.get()
         }
         lastItems = items
         do {
             let c = try ClaudeCredentials.load(items: items)
             credentials = c
-            lastFailure = nil
+            lastOutcome = .success(c)
             return c
         } catch {
             credentials = nil
-            lastFailure = error
+            lastOutcome = .failure(error)
             throw error
         }
     }

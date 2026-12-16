@@ -24,6 +24,14 @@ enum PanelCheck {
             }
             func note(_ s: String) { lines.append("     \(s)"); write() }
             let details: () -> Bool = { DetailsFront.window() != nil }
+            // Fixtures only: never the real data folder.
+            guard let home = Env.all["TAKTI_HOME"], !home.isEmpty else {
+                lines.append("refused: set TAKTI_HOME to a test folder (for example TAKTI_HOME=$(mktemp -d)); the self-check never runs on the real data folder")
+                lines.append("result: fail (not run)")
+                write()
+                NSApp.terminate(nil)
+                return
+            }
 
             // Another Takti may be running (the installed one): the check still runs, in this
             // process only. It shares settings with it, so the one setting the check changes

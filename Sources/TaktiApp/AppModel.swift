@@ -452,8 +452,10 @@ final class AppModel: ObservableObject {
     /// from the command line, which never touches the keychain). Takti made these items, so
     /// deleting them asks nothing.
     func removeOrphanFeedItems() {
-        guard !smoke else { return }
-        let keep = Set(engine.feeds().map(\.id))
+        // Only with a list that was read: a missing or unreadable feeds.json must not look
+        // like "no calendars" and delete every address.
+        guard !smoke, let feeds = JSON.read([CalendarFeed].self, from: engine.paths.feeds) else { return }
+        let keep = Set(feeds.map(\.id))
         let store = KeychainFeedSecrets()
         for id in store.ids() where !keep.contains(id) { store.remove(id) }
     }
