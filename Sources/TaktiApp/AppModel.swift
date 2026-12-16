@@ -85,8 +85,17 @@ final class AppModel: ObservableObject {
                 guard let self else { return }
                 self.recompute()
                 self.applyOpenAtLogin()
+                self.removeOrphanFeedItems()
                 await self.loadCalendars()
                 await self.syncFeedsForKeywords()
+            }
+        })
+        observers.append(dnc.addObserver(forName: Signals.feedSync, object: nil, queue: .main) { [weak self] n in
+            let only = n.object as? String
+            Task { @MainActor in
+                guard let self else { return }
+                self.removeOrphanFeedItems()
+                await self.syncFeeds(force: true, only: only)
             }
         })
         observers.append(dnc.addObserver(forName: AlertTest.request, object: nil, queue: .main) { [weak self] n in
@@ -437,6 +446,16 @@ final class AppModel: ObservableObject {
         feedStore.update(id) { $0.enabled = on }
         let name = feeds.first { $0.id == id }?.name ?? "calendar"
         change(on ? "reads days off from \(name)" : "stopped reading days off from \(name)") { _ in }
+    }
+
+    /// Deletes Takti's keychain items for calendars no longer in the list (a calendar removed
+    /// from the command line, which never touches the keychain). Takti made these items, so
+    /// deleting them asks nothing.
+    func removeOrphanFeedItems() {
+        guard !smoke else { return }
+        let keep = Set(engine.feeds().map(\.id))
+        let store = KeychainFeedSecrets()
+        for id in store.ids() where !keep.contains(id) { store.remove(id) }
     }
 
     /// Fetches each calendar by URL every 6 hours (or now, when forced). Never in smoke runs.

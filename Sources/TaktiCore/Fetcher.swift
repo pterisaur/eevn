@@ -60,10 +60,30 @@ public actor UsageFetcher {
         return .failure(FetchError(problems.joined(separator: " Fallback: ")))
     }
 
+    /// The items as last read (names and dates), and that read's failure, if any.
+    private var lastItems: [ClaudeCredentials.Item]?
+    private var lastFailure: Error?
+
+    /// The secret is read again only when there is no usable sign-in in memory AND Claude Code
+    /// has changed its item since the last read (a new date or account). An expired or
+    /// refused sign-in is not re-read every 5 minutes.
     private func currentCredentials() throws -> ClaudeCredentials {
         if let c = credentials, !c.isExpired { return c }
-        let c = try ClaudeCredentials.load()
-        credentials = c
-        return c
+        let items = ClaudeCredentials.keychainItems()
+        if !items.isEmpty, items == lastItems {
+            if let c = credentials { return c }
+            if let e = lastFailure { throw e }
+        }
+        lastItems = items
+        do {
+            let c = try ClaudeCredentials.load(items: items)
+            credentials = c
+            lastFailure = nil
+            return c
+        } catch {
+            credentials = nil
+            lastFailure = error
+            throw error
+        }
     }
 }

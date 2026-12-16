@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import PaceCore
 import Security
 
@@ -72,27 +73,31 @@ public struct KeychainFeedSecrets: FeedSecretStore {
     public let service: String
     public init(service: String = KeychainFeedSecrets.service) { self.service = service }
 
+    /// Reads never show a password dialog: a read that would need one fails, and the feed
+    /// shows readProblem instead. Takti made these items, so it is their trusted reader.
     public func address(for id: String) -> String? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: service,
                                 kSecAttrAccount as String: id,
                                 kSecReturnData as String: true,
                                 kSecMatchLimit as String: kSecMatchLimitOne]
+        NoPrompt.apply(&q)
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
 
     public func readProblem(for id: String) -> String? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: service,
                                 kSecAttrAccount as String: id,
                                 kSecReturnData as String: true,
                                 kSecMatchLimit as String: kSecMatchLimitOne]
+        NoPrompt.apply(&q)
         var out: AnyObject?
         let s = SecItemCopyMatching(q as CFDictionary, &out)
         if s == errSecSuccess || s == errSecItemNotFound { return nil }
-        return "Takti wasn't allowed to read this calendar's address from the keychain (error \(s)). Open Takti and choose Always Allow when macOS asks, or remove the calendar and add it again."
+        return "Takti wasn't allowed to read this calendar's address from the keychain (error \(s)). Remove the calendar in Takti and add it again."
     }
 
     public func save(_ address: String, for id: String) throws {
@@ -112,6 +117,36 @@ public struct KeychainFeedSecrets: FeedSecretStore {
                                 kSecAttrAccount as String: id]
         SecItemDelete(q as CFDictionary)
     }
+
+    /// The feed ids that have an item (names only, no secret, so no dialog).
+    public func ids() -> [String] {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service,
+                                kSecReturnAttributes as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitAll]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let rows = out as? [[String: Any]] else { return [] }
+        return rows.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+}
+
+/// Keychain query options that make a read fail instead of showing a dialog: no interaction
+/// allowed, and the legacy "fail if UI is needed" flag (as CodexBar's KeychainNoUIQuery does).
+public enum NoPrompt {
+    public static func apply(_ q: inout [String: Any]) {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        q[kSecUseAuthenticationContext as String] = context
+        q[kSecUseAuthenticationUI as String] = uiFail
+    }
+
+    /// kSecUseAuthenticationUIFail, looked up at run time (it is deprecated, so not named directly).
+    static let uiFail: CFString = {
+        guard let h = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_NOW) else { return "u_AuthUIF" as CFString }
+        defer { dlclose(h) }
+        guard let sym = dlsym(h, "kSecUseAuthenticationUIFail") else { return "u_AuthUIF" as CFString }
+        return (sym.assumingMemoryBound(to: CFString?.self).pointee) ?? ("u_AuthUIF" as CFString)
+    }()
 }
 
 /// Test runs of the command line tool only: addresses in a file inside the test home, so
@@ -126,12 +161,32 @@ public struct TestFileFeedSecrets: FeedSecretStore {
     public func remove(_ id: String) { var a = all(); a[id] = nil; try? JSON.write(a, to: url) }
 }
 
+/// The command line tool's view of calendar addresses: it has none. Only the app reads or
+/// writes the keychain (a separate program would be a separate reader, and macOS would ask
+/// for a password). Removing a feed from the command line leaves its item for the app to
+/// delete (KeychainFeedSecrets.ids, AppModel.removeOrphanFeedItems).
+public struct NoFeedSecrets: FeedSecretStore {
+    public init() {}
+    public func address(for id: String) -> String? { nil }
+    public func save(_ address: String, for id: String) throws {
+        throw FetchError("Add calendars by URL in \(Brand.name): Details, Days off, Add calendar by URL. The command line does not use the keychain.")
+    }
+    public func remove(_ id: String) {}
+}
+
 public enum FeedSecrets {
-    /// The keychain, except in a test run (TAKTI_SMOKE=1 with TAKTI_HOME set).
+    /// Never the keychain. A test run (TAKTI_SMOKE=1 with TAKTI_HOME set) keeps addresses in
+    /// a file inside the test home so separate runs can share them.
     public static func forCommandLine(paths: Paths) -> FeedSecretStore {
         let env = Env.all
         if env["TAKTI_SMOKE"] == "1", let h = env["TAKTI_HOME"], !h.isEmpty { return TestFileFeedSecrets(paths: paths) }
-        return KeychainFeedSecrets()
+        return NoFeedSecrets()
+    }
+
+    /// True when the command line can sync feeds itself (a test run); otherwise it asks the app.
+    public static var commandLineSyncsItself: Bool {
+        let env = Env.all
+        return env["TAKTI_SMOKE"] == "1" && !(env["TAKTI_HOME"] ?? "").isEmpty
     }
 }
 

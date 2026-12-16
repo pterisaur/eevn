@@ -22,29 +22,50 @@ public struct ClaudeCredentials: Sendable {
     /// The keychain can hold more than one item under Claude Code's service name (an old
     /// sign-in is not always removed). Read them newest first and use the first one that
     /// has not expired; if all have expired, return the newest so the message is accurate.
-    public static func load() throws -> ClaudeCredentials {
+    ///
+    /// Takti never reads Claude Code's item itself. Claude Code writes it with macOS's own
+    /// `/usr/bin/security` tool, which makes that tool the item's trusted reader, and Claude Code
+    /// rewrites it whenever it refreshes the sign-in, which drops any "Always Allow" another app
+    /// was given. So Takti asks `/usr/bin/security` for it (see SecurityTool). The item names and
+    /// dates are listed with an attributes-only query, which never needs the password.
+    public static let fileURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
+
+    public static func load(items: [Item]? = nil, file: URL = fileURL,
+                            read: (String) -> SecurityTool.Result = { SecurityTool.readClaude(account: $0) }) throws -> ClaudeCredentials {
         var found: [ClaudeCredentials] = []
-        for item in keychainItems() {
-            if let data = keychainData(account: item.account), var c = parse(data) {
-                c.origin = "keychain \"\(keychainService)\", account \(item.account), saved \(stamp(item.modified))"
-                if !c.isExpired { return c }
-                found.append(c)
+        var blocked = false
+        for item in items ?? keychainItems() {
+            switch read(item.account) {
+            case .value(let data):
+                if var c = parse(data) {
+                    c.origin = "keychain \"\(keychainService)\" via /usr/bin/security, account \(item.account), saved \(stamp(item.modified))"
+                    if !c.isExpired { return c }
+                    found.append(c)
+                }
+            case .needsUser: blocked = true
+            case .failed: break
             }
         }
-        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
         if let data = try? Data(contentsOf: file), var c = parse(data) {
             c.origin = "~/.claude/.credentials.json"
             if !c.isExpired { return c }
             found.append(c)
         }
         if let newest = found.max(by: { ($0.expiresAt ?? .distantPast) < ($1.expiresAt ?? .distantPast) }) { return newest }
-        throw FetchError("No Claude Code sign-in found in the keychain. Sign in to Claude Code on this Mac, then allow \(Brand.name) to read it.")
+        if blocked {
+            throw FetchError("Sign-in unavailable: macOS wanted a password to read Claude Code's sign-in, so \(Brand.name) skipped it and asked nothing.")
+        }
+        throw FetchError("No Claude Code sign-in found in the keychain. Sign in to Claude Code on this Mac.")
     }
 
-    struct Item { let account: String; let modified: Date? }
+    public struct Item: Equatable, Sendable {
+        public let account: String
+        public let modified: Date?
+        public init(account: String, modified: Date?) { self.account = account; self.modified = modified }
+    }
 
-    /// Names and dates only (no secrets), newest first.
-    static func keychainItems() -> [Item] {
+    /// Names and dates only (no secrets, so no password prompt), newest first.
+    public static func keychainItems() -> [Item] {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
@@ -59,19 +80,6 @@ public struct ClaudeCredentials: Sendable {
             .sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }
     }
 
-    static func keychainData(account: String) -> Data? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else { return nil }
-        return out as? Data
-    }
-
     static func stamp(_ d: Date?) -> String {
         guard let d else { return "unknown" }
         let f = DateFormatter()
@@ -81,7 +89,8 @@ public struct ClaudeCredentials: Sendable {
         return f.string(from: d)
     }
 
-    static func parse(_ data: Data) -> ClaudeCredentials? {
+    static func parse(_ raw: Data) -> ClaudeCredentials? {
+        let data = SecurityTool.unhex(raw) ?? raw
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let oauth = obj["claudeAiOauth"] as? [String: Any],
               let token = oauth["accessToken"] as? String, !token.isEmpty else { return nil }

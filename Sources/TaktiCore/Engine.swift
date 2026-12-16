@@ -5,6 +5,13 @@ import PaceCore
 public enum Signals {
     public static let refresh = Notification.Name("\(Brand.bundleID).refresh")
     public static let settingsChanged = Notification.Name("\(Brand.bundleID).settingsChanged")
+    /// The command line asks the app to sync calendars by URL now (object: one feed id, or nil
+    /// for all). Only the app reads their addresses from the keychain.
+    public static let feedSync = Notification.Name("\(Brand.bundleID).feedSync")
+
+    public static func post(_ name: Notification.Name, object: String?) {
+        DistributedNotificationCenter.default().postNotificationName(name, object: object, userInfo: nil, deliverImmediately: true)
+    }
 
     public static func post(_ name: Notification.Name) {
         DistributedNotificationCenter.default().postNotificationName(name, object: nil, userInfo: nil, deliverImmediately: true)

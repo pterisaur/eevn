@@ -25,7 +25,7 @@ Usage:
   \(Brand.cliName) settings keys               The settings and the values each takes
   \(Brand.cliName) feeds list [--json]         Calendars by URL, with last sync and last error
   \(Brand.cliName) feeds add NAME --use daysoff|holidays
-                                    Reads the iCal address from stdin; it goes to the keychain only
+                                    Test runs only; add calendars by URL in the app (Days off)
   \(Brand.cliName) feeds remove NAME
   \(Brand.cliName) feeds sync [NAME]           Read the calendars by URL now
   \(Brand.cliName) undo                     Undo the most recent setting change
@@ -328,9 +328,21 @@ case "feeds":
         }
     case "sync":
         let feeds = args.count >= 3 ? [named(args[2...].joined(separator: " "))] : store.load()
-        let keywords = engine.settingsStore.load().dayOffKeywords
+        if FeedSecrets.commandLineSyncsItself {
+            let keywords = engine.settingsStore.load().dayOffKeywords
+            for f in feeds { await FeedSync.sync(f, store: store, keywords: keywords, now: Clock.now()) }
+        } else {
+            // Only the app reads the addresses (from its own keychain items), so it syncs.
+            let before = Dictionary(uniqueKeysWithValues: feeds.map { ($0.id, $0.lastAttemptAt) })
+            Signals.post(Signals.feedSync, object: args.count >= 3 ? feeds.first?.id : nil)
+            var waited = 0.0
+            while waited < 30, store.load().contains(where: { f in before[f.id] != nil && f.lastAttemptAt == before[f.id] ?? nil }) {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                waited += 0.5
+            }
+            if waited >= 30 { FileHandle.standardError.write(Data("\(Brand.name) did not finish syncing within 30 seconds. Is it running?\n".utf8)) }
+        }
         for f in feeds {
-            await FeedSync.sync(f, store: store, keywords: keywords, now: Clock.now())
             let r = store.load().first { $0.id == f.id }
             print("\(f.name): \(r?.lastError.map { "failed: \($0)" } ?? "\(r?.weekdaysFound ?? 0) days found")")
         }
