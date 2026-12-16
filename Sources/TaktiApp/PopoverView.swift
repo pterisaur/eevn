@@ -252,7 +252,7 @@ struct PopoverView: View {
                     .help("Spread what's left evenly over the remaining workdays, today included")
             }
             Button("Details\u{2026}") {
-                DetailsFront.show(model: model)
+                DetailsFront.buttonPressed(model: model)
             }
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }

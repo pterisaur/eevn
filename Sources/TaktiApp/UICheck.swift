@@ -156,6 +156,18 @@ enum UICheck {
         return nil
     }
 
+    /// The accessibility element with this label (the same search as findFrame).
+    static func findElement(_ el: Any, label: String, depth: Int = 0) -> Any? {
+        guard depth < 40, let o = el as? NSObject else { return nil }
+        let ls = NSSelectorFromString("accessibilityLabel")
+        if o.responds(to: ls), let v = o.perform(ls)?.takeUnretainedValue() as? String, v == label { return o }
+        let cs = NSSelectorFromString("accessibilityChildren")
+        if o.responds(to: cs), let kids = o.perform(cs)?.takeUnretainedValue() as? [Any] {
+            for c in kids { if let f = findElement(c, label: label, depth: depth + 1) { return f } }
+        }
+        return nil
+    }
+
     static func pause(_ s: Double) async {
         try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
     }

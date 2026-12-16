@@ -136,10 +136,27 @@ enum PanelCheck {
             let reach = (p.shadowView.layer?.shadowRadius ?? 0) * 3, dy = -(p.shadowView.layer?.shadowOffset.height ?? 0)
             check(reach > 0 && m.minX >= reach && p.frame.height - m.maxY >= reach - dy && m.minY >= reach + dy,
                   "look: margin holds the whole shadow (sides \(m.minX), top \(p.frame.height - m.maxY), bottom \(m.minY))")
+            // Details, asked for directly: separates "the window can't be made or shown" from
+            // "the click never reached the button".
+            DetailsFront.show(model: d.model)
+            for _ in 0..<10 where DetailsFront.window()?.isKeyWindow != true { await UICheck.pause(0.3) }
+            let direct = DetailsFront.window()
+            check(direct != nil, "Details opens when asked directly")
+            let tabs = direct?.toolbar?.items.count ?? 0
+            check(tabs > 0, "Details shows its tab strip, Settings included (\(tabs) toolbar items)")
+            direct?.close(); await UICheck.pause(0.5)
+            check(DetailsFront.window() == nil, "Details closes")
+
             pc.handle(.iconClick); await UICheck.pause(0.5)
             // Details, clicked in the panel.
             if let f = UICheck.findFrame(p.host, label: "Details\u{2026}") {
-                let pt = p.convertPoint(fromScreen: NSPoint(x: f.midX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - f.midY))
+                let presses = DetailsFront.buttonPresses
+                // An in-process accessibility frame is in screen coordinates, bottom-left origin,
+                // like a window frame (not flipped like the cross-process AX API).
+                let screenPt = NSPoint(x: f.midX, y: f.midY)
+                let pt = p.convertPoint(fromScreen: screenPt)
+                let hit = p.contentView?.hitTest(p.contentView?.superview?.convert(pt, from: nil) ?? pt)
+                note("click: button frame \(DetailsFront.describe(f)), click at \(DetailsFront.describe(NSRect(origin: screenPt, size: .zero))) on screen, \(DetailsFront.describe(NSRect(origin: pt, size: .zero))) in the panel (panel \(DetailsFront.describe(p.frame))), hits \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
                 for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                     if let e = NSEvent.mouseEvent(with: t, location: pt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                   windowNumber: p.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
@@ -148,22 +165,26 @@ enum PanelCheck {
                     await UICheck.pause(0.1)
                 }
                 for _ in 0..<10 where !(details() && DetailsFront.window()?.isKeyWindow == true) { await UICheck.pause(0.3) }
+                check(DetailsFront.buttonPresses > presses, "click: reaches the Details button")
+                if DetailsFront.buttonPresses == presses, let el = UICheck.findElement(p.host, label: "Details\u{2026}") as? NSObject,
+                   el.responds(to: NSSelectorFromString("accessibilityPerformPress")) {
+                    // The synthetic click missed; press the button the way VoiceOver does.
+                    _ = el.perform(NSSelectorFromString("accessibilityPerformPress"))
+                    for _ in 0..<10 where !(details() && DetailsFront.window()?.isKeyWindow == true) { await UICheck.pause(0.3) }
+                    note("click missed; pressed through accessibility instead: button ran \(DetailsFront.buttonPresses > presses)")
+                }
                 let w = DetailsFront.window()
                 note("windows: " + NSApp.windows.filter(\.isVisible).map { "\($0.identifier?.rawValue ?? String(describing: type(of: $0)))\($0.isKeyWindow ? " (key)" : "")" }.joined(separator: ", "))
                 check(details(), "Details button opens the Details window")
                 check(w?.isKeyWindow == true && (w?.occlusionState.contains(.visible) ?? false || NSApp.isActive),
                       "Details window is in front and takes the keyboard (app active \(NSApp.isActive))")
                 check(pc.state == .closed && !p.isVisible, "close: Details window comes forward")
-                let tabs = w?.toolbar?.items.count ?? 0
-                check(tabs > 0, "Details shows its tab strip, Settings included (\(tabs) toolbar items)")
-                w?.close(); await UICheck.pause(0.3)
-                DetailsFront.show(model: d.model)
-                for _ in 0..<10 where DetailsFront.window()?.isKeyWindow != true { await UICheck.pause(0.3) }
-                check(DetailsFront.window() === w && w?.isKeyWindow == true, "Details opens again after it is closed")
-                DetailsFront.window()?.close()
+                check(w != nil && w === direct, "Details reuses its one window")
+                w?.close()
             } else {
                 check(false, "Details button found")
             }
+            for t in DetailsFront.trace { note("trace: \(t)") }
             check(NSApp.isRunning, "app keeps running with the panel closed")
             restore()
             lines.append(failures == 0 ? "result: pass" : "result: fail (\(failures))")

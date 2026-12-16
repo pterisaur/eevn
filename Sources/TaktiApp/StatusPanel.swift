@@ -131,6 +131,7 @@ final class PanelController: NSObject {
         self.model = model
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
+        DetailsFront.closePanel = { [weak self] in self?.handle(.outsideClick) }
         if let b = item.button {
             b.target = self
             b.action = #selector(iconClicked)
