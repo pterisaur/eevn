@@ -29,14 +29,10 @@ struct TaktiApp: App {
     var body: some Scene {
         // Kept, never inserted: it keeps Takti a menu bar app, so no window opens at launch.
         // Its status item can still come back visible (seen on a Mac upgraded from the build
-        // that used it), so PanelController hides any item that is not its own.
+        // that used it), so PanelController hides any item that is not its own. The Details
+        // window is made by DetailsFront, not by a scene here.
         MenuBarExtra(Brand.name, isInserted: .constant(false)) { EmptyView() }
 
-        Window(Brand.name, id: "details") {
-            DetailsWindow(model: delegate.model)
-        }
-        .windowToolbarStyle(.unified(showsTitle: false))
-        .defaultSize(width: 1130, height: 700)
     }
 }
 

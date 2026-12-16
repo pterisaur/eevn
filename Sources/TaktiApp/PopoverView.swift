@@ -6,7 +6,6 @@ import SwiftUI
 /// view: the lines under the headline hold the only pace words.
 struct PopoverView: View {
     @ObservedObject var model: AppModel
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var scheme
     @AppStorage("loggedCostExpanded") private var loggedExpanded = false
     /// Test aid: open with this day's tooltip showing.
@@ -253,8 +252,7 @@ struct PopoverView: View {
                     .help("Spread what's left evenly over the remaining workdays, today included")
             }
             Button("Details\u{2026}") {
-                openWindow(id: "details")
-                DetailsFront.bring()
+                DetailsFront.show(model: model)
             }
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }

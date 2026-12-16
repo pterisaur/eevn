@@ -38,6 +38,7 @@ enum PanelCheck {
             }
 
             await UICheck.pause(1.5)
+            check(!NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }, "no window opens at launch")
             d.model.recompute()
             UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
             // SwiftUI builds its accessibility tree for an active app (or for VoiceOver).
@@ -153,6 +154,13 @@ enum PanelCheck {
                 check(w?.isKeyWindow == true && (w?.occlusionState.contains(.visible) ?? false || NSApp.isActive),
                       "Details window is in front and takes the keyboard (app active \(NSApp.isActive))")
                 check(pc.state == .closed && !p.isVisible, "close: Details window comes forward")
+                let tabs = w?.toolbar?.items.count ?? 0
+                check(tabs > 0, "Details shows its tab strip, Settings included (\(tabs) toolbar items)")
+                w?.close(); await UICheck.pause(0.3)
+                DetailsFront.show(model: d.model)
+                for _ in 0..<10 where DetailsFront.window()?.isKeyWindow != true { await UICheck.pause(0.3) }
+                check(DetailsFront.window() === w && w?.isKeyWindow == true, "Details opens again after it is closed")
+                DetailsFront.window()?.close()
             } else {
                 check(false, "Details button found")
             }

@@ -283,24 +283,3 @@ final class PanelController: NSObject {
         distributed = []
     }
 }
-
-/// Brings the Details window in front. The menu bar panel never activates Takti, and since
-/// macOS 14 an app that is not active may not take focus on its own, so the window is also
-/// ordered to the front directly, then made key.
-@MainActor
-enum DetailsFront {
-    static func window() -> NSWindow? {
-        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("details") == true && $0.isVisible }
-    }
-
-    static func bring() {
-        NSApp.activate()
-        for delay in [0.0, 0.15, 0.4] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard let w = window() else { return }
-                w.orderFrontRegardless()
-                w.makeKey()
-            }
-        }
-    }
-}
