@@ -12,7 +12,7 @@ Takti spreads the monthly Claude budget over workdays. Days off are not workdays
 
 Run `command -v takti`. If that prints nothing, use `~/.local/bin/takti` if it exists. Call the result `TAKTI` below.
 
-If neither exists, stop and say: Takti isn't installed on this Mac. To install it, put Takti.app in the Applications folder and the `takti` command in `~/.local/bin`, then open Takti once. Ask whoever shared Takti for both files. Do nothing else.
+If neither exists, stop and say: The takti command isn't installed on this Mac. Open Takti, choose Details, then Settings, and under General click Install next to "Command line and Claude Code". If Takti itself isn't installed, ask whoever shared it for Takti.zip. Do nothing else.
 
 ## 1. Pick the calendars
 
@@ -65,7 +65,7 @@ Keys: work-start, work-end, time-zone, auto-repace, first-alert, second-alert, a
 
 - Say what you will change before changing it, and report the line the command prints.
 - Calendar names in `days-off-calendars` and `public-holidays` are the ones Takti lists; if the command says Takti hasn't listed the calendars yet, tell the person to open Takti and grant calendar access under Days off.
-- Calendars by URL: `TAKTI feeds list` shows them with their last sync and last error, `TAKTI feeds sync` reads them now, `TAKTI feeds remove NAME` removes one. To add one, the person runs `pbpaste | TAKTI feeds add "NAME" --use daysoff` (or `--use holidays`) themselves after copying the secret iCal address. Never ask them to paste that address into the chat, and never put it in a command line.
+- Calendars by URL: `TAKTI feeds list` shows them with their last sync and last error, `TAKTI feeds sync` reads them now, `TAKTI feeds remove NAME` removes one. To add one, the person uses Takti itself: Details, Days off, Add calendar by URL, and pastes the secret iCal address there (the command line can't add one, since only the app keeps those addresses in the keychain). Never ask them to paste that address into the chat, and never put it in a command line.
 
 ## Rules
 

@@ -16,6 +16,8 @@ struct SettingsView: View {
         (tz.identifier.split(separator: "/").last.map(String.init) ?? tz.identifier).replacingOccurrences(of: "_", with: " ")
     }
 
+    @State private var installMessage: String?
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -33,6 +35,18 @@ struct SettingsView: View {
                             Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                                 .controlSize(.small)
                         }
+                    }
+                    SettingRow("Command line and Claude Code", "Installs the takti command and the Claude Code plugin (pace line, /pace, the apply-days-off skill).") {
+                        Button(CommandInstall.isInstalled ? "Reinstall" : "Install") { installMessage = CommandInstall.install() }
+                    }
+                    if let m = installMessage {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(m)
+                            Text("Then, in Claude Code, run:")
+                            ForEach(CommandInstall.claudeCommands, id: \.self) { Text($0).font(.system(size: 11, design: .monospaced)).textSelection(.enabled) }
+                        }
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                     }
                 }
                 group("Work hours (\(Self.zoneName(s.timeZone)) time)") {

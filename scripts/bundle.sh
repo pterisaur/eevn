@@ -12,6 +12,12 @@ APP="build/$NAME.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/TaktiApp" "$APP/Contents/MacOS/$NAME"
 cp "$BIN/takti" "build/$CLI"
+# The command line tool and the Claude Code plugin travel inside the app, for Settings >
+# General > Install (Helpers/, not MacOS/: on a case-insensitive disk MacOS/takti is the app).
+mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Resources/ClaudePlugin/.claude-plugin"
+cp "$BIN/takti" "$APP/Contents/Helpers/$CLI"
+cp -R plugin "$APP/Contents/Resources/ClaudePlugin/plugin"
+cp .claude-plugin/marketplace.json "$APP/Contents/Resources/ClaudePlugin/.claude-plugin/marketplace.json"
 ln -sf "$CLI" build/hiljaa
 mkdir -p "$APP/Contents/Resources/Fonts"
 cp Fonts/*.ttf Fonts/*-OFL.txt "$APP/Contents/Resources/Fonts/"
@@ -49,13 +55,14 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 $ICON_PLIST
-<key>NSCalendarsFullAccessUsageDescription</key><string>$NAME reads the public holidays calendar you choose so those days count as days off.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>$NAME reads your calendars to find days off (events like OOO or PTO) and public holidays. It never changes your calendars.</string>
 <key>NSHumanReadableCopyright</key><string>Includes logic adapted from CodexBar (MIT). Bricolage Grotesque, SIL Open Font License.</string>
 </dict></plist>
 EOF
 # Signing: the stable local identity when this Mac has it, so the keychain and macOS privacy
 # settings keep recognizing Takti across builds; ad-hoc otherwise. The hardened runtime needs
-# the calendars entitlement for EventKit.
+# the calendars entitlement for EventKit. TAKTI_ADHOC=1 forces ad-hoc signing (the build
+# shared with others: the local identity's private key never leaves this Mac).
 SIGN_ID="Hiljaa Local Signing"
 ENT=$(mktemp -d)/Takti.entitlements
 cat > "$ENT" <<EOF
@@ -65,18 +72,20 @@ cat > "$ENT" <<EOF
 <key>com.apple.security.personal-information.calendars</key><true/>
 </dict></plist>
 EOF
-if security find-identity -p codesigning | grep -q "\"$SIGN_ID\""; then
+if [ "$TAKTI_ADHOC" != "1" ] && security find-identity -p codesigning | grep -q "\"$SIGN_ID\""; then
   LEAF=$(security find-certificate -c "$SIGN_ID" -Z | awk '/^SHA-1/{print tolower($3)}')
   # One requirement for both programs, so each satisfies the other's: the keychain then lets
   # the app read the feed addresses the CLI saved (and the reverse) without asking.
   REQ="=designated => (identifier \"$BID\" or identifier \"$BID.cli\") and certificate leaf = H\"$LEAF\""
+  codesign --force --options runtime -s "$SIGN_ID" --identifier "$BID.cli" -r "$REQ" "$APP/Contents/Helpers/$CLI"
   codesign --force --options runtime --entitlements "$ENT" -s "$SIGN_ID" --identifier "$BID" -r "$REQ" "$APP"
   codesign --force --options runtime -s "$SIGN_ID" --identifier "$BID.cli" -r "$REQ" "build/$CLI"
   echo "Signed with $SIGN_ID"
 else
-  codesign --force --deep --sign - --identifier "$BID" "$APP"
-  codesign --force --sign - --identifier "$BID.cli" "build/$CLI"
-  echo "Signed ad-hoc ($SIGN_ID not found)"
+  codesign --force --options runtime --sign - --identifier "$BID.cli" "$APP/Contents/Helpers/$CLI"
+  codesign --force --options runtime --entitlements "$ENT" --sign - --identifier "$BID" "$APP"
+  codesign --force --options runtime --sign - --identifier "$BID.cli" "build/$CLI"
+  echo "Signed ad-hoc"
 fi
 rm -rf "${ENT:h}"
 codesign --verify --strict --verbose=1 "$APP" 2>&1 | tail -1
