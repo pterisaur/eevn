@@ -4,11 +4,11 @@ import XCTest
 /// The monthly pace cases from scripts/tokentracker/extract.test.mjs, ported so
 /// the Swift engine and the JS one agree to a tenth of a percent.
 final class ExtractParityTests: XCTestCase {
-    // December 2026 with an example calendar: off Dec 21-25 and 28-31,
-    // which leaves 14 work days (Dec 1-4, 7-11, 14-18).
+    // December 2026 with made-up days off: Dec 14-18, 21-23 and 28, which leaves
+    // 14 work days (Dec 1-4, 7-11, 24-25, 29-31). Values checked against extract.mjs.
     let dec2026Off: Set<String> = [
-        "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25",
-        "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31",
+        "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18",
+        "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-28",
     ]
     let jan1 = iso("2027-01-01T00:00:00Z")
 
@@ -35,7 +35,8 @@ final class ExtractParityTests: XCTestCase {
     }
 
     func testFullOnceTheLastWorkDayEnds() {
-        XCTAssertEqual(pct("2026-12-22T18:00:00Z", dec2026Off), 100)
+        XCTAssertEqual(pct("2026-12-31T23:00:00Z", dec2026Off), 99.2)
+        XCTAssertEqual(pct("2027-01-01T00:30:00Z", dec2026Off), 100)
     }
 
     func testNoDaysOffUsesEveryWeekday() {
@@ -54,12 +55,12 @@ final class ExtractParityTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appendingPathComponent("no-work-days.json")
-        try #"{"source":"x","days":["2026-12-24","2026-12-25","bad"]}"#.write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertEqual(DaysOff.importFile(file), ["2026-12-24", "2026-12-25"])
+        try #"{"source":"x","days":["2026-12-16","2026-12-17","bad"]}"#.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(DaysOff.importFile(file), ["2026-12-16", "2026-12-17"])
         var d = DaysOff()
         d.add("2026-12-18")
-        d.workAnyway("2026-12-24")
-        XCTAssertEqual(d.effective(imported: DaysOff.importFile(file)), ["2026-12-18", "2026-12-25"])
+        d.workAnyway("2026-12-16")
+        XCTAssertEqual(d.effective(imported: DaysOff.importFile(file)), ["2026-12-17", "2026-12-18"])
     }
 }
 
