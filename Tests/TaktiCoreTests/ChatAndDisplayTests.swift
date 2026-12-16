@@ -43,7 +43,7 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(ChatLine.oneLine(text: "\u{1F534} Claude budget: monthly cap used up, $40 over", row: nil),
                        "\u{1F534} Claude budget: monthly cap used up, $40 over")
         XCTAssertEqual(ChatLine.oneLine(text: "\u{1F7E3} Claude budget: $86 of $131  \u{2022}  on pace", row: "Today  ab|cd"),
-                       "\u{1F7E3} Claude budget: Today\u{A0}\u{A0}ab|cd\u{A0}\u{A0}$86 of $131\u{A0}\u{A0}\u{2022}\u{A0}\u{A0}on pace")
+                       "\u{1F7E3} Claude budget:\u{A0}\u{A0}Today\u{A0}\u{A0}ab|cd\u{A0}\u{A0}$86 of $131\u{A0}\u{A0}\u{2022}\u{A0}\u{A0}on pace")
         XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "0;15"), true)
         XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "0;default;7"), true)
         XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "15;0"), false)
@@ -78,6 +78,32 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(na.count, nb.count, msg, file: file, line: line)
         let off = zip(na, nb).filter { abs($0 - $1) > 1 }
         XCTAssertTrue(off.isEmpty, "\(msg): \(off)", file: file, line: line)
+    }
+
+    func testMonthRowIsCompressedToTenCells() {
+        // 23 workdays: 13 so far, 10 ahead (5 of them used up).
+        let b = ChatLine.monthBuckets(done: (1...13).map(Double.init), future: Array(repeating: false, count: 5) + Array(repeating: true, count: 5))
+        XCTAssertEqual(b.done.count + b.future.count, 10)
+        XCTAssertEqual(b.done.count, 6)
+        XCTAssertEqual(b.done.first, 2)   // days 1 to 3 averaged
+        XCTAssertEqual(b.future, [false, false, true, true])
+        XCTAssertEqual(ChatLine.runs(13, 6), [3, 2, 2, 2, 2, 2])
+        // A short month is shown day by day.
+        let s = ChatLine.monthBuckets(done: [1, 2], future: [false])
+        XCTAssertEqual(s.done, [1, 2])
+        XCTAssertEqual(s.future, [false])
+        // The last day of the cycle: no days ahead.
+        XCTAssertEqual(ChatLine.monthBuckets(done: Array(repeating: 1, count: 22), future: []).done.count, 10)
+    }
+
+    func testThousandsOnlyWhenTooWide() {
+        XCTAssertEqual(ChatLine.kilo(1011), "$1.0k")
+        XCTAssertEqual(ChatLine.kilo(1250), "$1.3k")
+        XCTAssertEqual(ChatLine.kilo(12_400), "$12k")
+        let (on, _) = bpState("on")
+        let c = ChatLine.build(plan: on, words: words(on), pastSpends: [], stale: false, ageMinutes: 1)
+        XCTAssertTrue(c.text.contains("$27 of $54"))
+        XCTAssertLessThanOrEqual(ChatLine.columns(ChatLine.oneLine(text: c.text, row: c.row)), ChatLine.widthTarget)
     }
 
     func testChatRowRules() {

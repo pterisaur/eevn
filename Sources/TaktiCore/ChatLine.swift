@@ -2,7 +2,7 @@ import Foundation
 import PaceCore
 
 /// The chat and status lines in "Cool to warm B+ vibrant" (Figma, Pace in Claude): one row,
-/// "<dot> Claude budget: Today  <cells>|<cells>  $X of $Y  \u{2022}  <pace>", or This month
+/// "<dot> Claude budget:  Today  <cells>|<cells>  $X of $Y  \u{2022}  <pace>", or Month
 /// once today is past its allowance. "|" marks where pace says spending should be by now.
 /// Elements are two spaces apart; in chat those are no-break spaces, because Markdown folds
 /// ordinary runs of spaces into one. The exact numbers (carried over, workdays ahead or
@@ -55,11 +55,11 @@ public enum ChatLine {
             text = "\(dot(.onPace)) Claude budget: new month\(sep)\(Money.whole(Rounded.whole(p.spendNow))) of \(cap)\(sep)next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.share))))"
         } else if let t = Rounded.today(p) {
             if monthView(p) {
-                text = "\(d) Claude budget: \(Money.whole(Rounded.whole(p.spendNow))) of \(cap)\(sep)\(words.shortPaceWords)"
                 row = monthRow(p, pastSpends: pastSpends)
+                text = fitted(d, Rounded.whole(p.spendNow), Rounded.whole(p.cap), words.shortPaceWords, row: row!)
             } else {
-                text = "\(d) Claude budget: \(Money.whole(t.spent)) of \(Money.whole(t.allowance))\(sep)\(words.shortPaceWords)"
                 row = todayRow(p, t)
+                text = fitted(d, t.spent, t.allowance, words.shortPaceWords, row: row!)
             }
         } else if let next = words.nextWorkday {
             text = "\(d) Claude budget: day off\(sep)\(Money.whole(Rounded.whole(p.spendNow))) of \(cap) this month\(sep)next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.futureBudgets.first ?? p.share))))\(sep)\(words.shortPaceWords)"
@@ -89,11 +89,70 @@ public enum ChatLine {
     public static func monthRow(_ p: PlanResult, pastSpends: [Double]) -> String {
         let share = p.share > 0 ? p.share : 1
         let used = p.futureBudgets.filter { $0 <= 0.005 }.count
-        let cells = (pastSpends + [p.spentToday]).map { monthCell(ratio: $0 / share) }
-            + [pin]
-            + Array(repeating: white, count: p.futureWorkdays.count - used)
-            + Array(repeating: usedUp, count: used)
-        return "This month" + gap + cells.joined()
+        let b = monthBuckets(done: pastSpends + [p.spentToday],
+                             future: Array(repeating: false, count: p.futureWorkdays.count - used) + Array(repeating: true, count: used))
+        let cells = b.done.map { monthCell(ratio: $0 / share) } + [pin] + b.future.map { $0 ? usedUp : white }
+        return "Month" + gap + cells.joined()
+    }
+
+    /// The month row has at most this many cells (the Today row has 10).
+    public static let monthCells = 10
+
+    /// Splits `n` days into `k` runs of equal length (longer runs first), as run lengths.
+    static func runs(_ n: Int, _ k: Int) -> [Int] {
+        guard k > 0, n > 0 else { return [] }
+        let k = min(k, n)
+        return (0..<k).map { n / k + ($0 < n % k ? 1 : 0) }
+    }
+
+    /// The month's workdays in at most `monthCells` cells: each cell is an equal slice of the
+    /// days, the days so far (`done`, spend per day, today last) averaged, the days ahead
+    /// (`future`, true when a day's budget is used up) shown used up only when all of its
+    /// days are. "|" stays between them, at now.
+    public static func monthBuckets(done: [Double], future: [Bool]) -> (done: [Double], future: [Bool]) {
+        let n = done.count + future.count
+        guard n > monthCells else { return (done, future) }
+        var kDone = max(1, Int((Double(monthCells) * Double(done.count) / Double(n)).rounded()))
+        if !future.isEmpty { kDone = min(kDone, monthCells - 1) }
+        kDone = min(kDone, done.count)
+        let kFuture = min(future.count, monthCells - kDone)
+        var i = 0
+        let d = runs(done.count, kDone).map { len -> Double in
+            defer { i += len }
+            return done[i..<(i + len)].reduce(0, +) / Double(len)
+        }
+        i = 0
+        let f = runs(future.count, kFuture).map { len -> Bool in
+            defer { i += len }
+            return future[i..<(i + len)].allSatisfy { $0 }
+        }
+        return (d, f)
+    }
+
+    /// The chat width target, in columns (an emoji counts as 2): about one row of the Claude
+    /// app's chat at its default width.
+    public static let widthTarget = 80
+
+    /// Columns a line takes, counting each emoji as 2.
+    public static func columns(_ s: String) -> Int {
+        s.unicodeScalars.reduce(0) { n, u in
+            let v = u.value
+            return n + ((v >= 0x1F300 && v <= 0x1FAFF) || v == 0x2B1C ? 2 : 1)
+        }
+    }
+
+    /// "$1.0k", "$12k": large amounts in thousands.
+    public static func kilo(_ n: Int) -> String {
+        let k = Double(n) / 1000
+        return k < 10 ? String(format: "$%.1fk", (k * 10).rounded() / 10) : "$\(Int(k.rounded()))k"
+    }
+
+    /// "<dot> Claude budget: $X of $Y  •  <pace>", in thousands only when the whole chat line
+    /// would otherwise be wider than `widthTarget`.
+    static func fitted(_ d: String, _ spent: Int, _ of: Int, _ pace: String, row: String) -> String {
+        let full = "\(d) Claude budget: \(Money.whole(spent)) of \(Money.whole(of))\(sep)\(pace)"
+        guard columns(oneLine(text: full, row: row)) > widthTarget, max(spent, of) >= 1000 else { return full }
+        return "\(d) Claude budget: \(kilo(spent)) of \(kilo(of))\(sep)\(pace)"
     }
 
     /// The chat line as one row, in the design's order: dot, "Claude budget:", the row, then
@@ -102,7 +161,7 @@ public enum ChatLine {
     public static func oneLine(text: String, row: String?) -> String {
         var line = text
         if let row, let r = text.range(of: " Claude budget: ") {
-            line = "\(text[..<r.lowerBound]) Claude budget: \(row)\(gap)\(text[r.upperBound...])"
+            line = "\(text[..<r.lowerBound]) Claude budget:\(gap)\(row)\(gap)\(text[r.upperBound...])"
         }
         return line.replacingOccurrences(of: gap, with: chatGap)
     }
@@ -121,16 +180,17 @@ public enum ChatLine {
         var out = ""
         if monthView(p) {
             let scale = Heights.scale(originalShare: p.originalShare, pastSpends: pastSpends)
-            out += "\u{1B}[0mThis month\(gap)"
+            out += "\u{1B}[0mMonth\(gap)"
             // Today's cell uses the displayed (rounded) dollars against the displayed share, as the Today row does.
             let todayShown = t.share > 0 ? Double(t.spent) / Double(t.share) * p.share : p.spentToday
-            for s in pastSpends + [todayShown] {
+            let used = p.futureBudgets.filter { $0 <= 0.005 }.count
+            let b = monthBuckets(done: pastSpends + [todayShown],
+                                 future: Array(repeating: false, count: p.futureWorkdays.count - used) + Array(repeating: true, count: used))
+            for s in b.done {
                 out += esc(Palette.bar(height: Heights.colorHeight(s, originalShare: p.originalShare), line: Heights.colorLine, dark: dark)) + "\u{2589}"
             }
             out += "\u{1B}[0;1m\(pin)"
-            let used = p.futureBudgets.filter { $0 <= 0.005 }.count
-            out += String(repeating: esc(un) + "\u{2589}", count: p.futureWorkdays.count - used)
-            out += String(repeating: esc(un) + "\u{2581}", count: used)
+            for u in b.future { out += esc(un) + (u ? "\u{2581}" : "\u{2589}") }
         } else {
             let c = todayCells(p, t)
             let pc = Palette.pace(p.state, dark: dark)
@@ -142,6 +202,6 @@ public enum ChatLine {
             // At or past the end of the workday the mark sits after the last cell.
             if c.pin >= 10 { out += "\u{1B}[0;1m\(pin)" }
         }
-        return "\(lead) Claude budget: \(out)\u{1B}[0m\(gap)\(rest)"
+        return "\(lead) Claude budget:\(gap)\(out)\u{1B}[0m\(gap)\(rest)"
     }
 }
