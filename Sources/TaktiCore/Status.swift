@@ -222,6 +222,17 @@ public struct Words: Sendable {
         }
     }
 
+    /// The chat line's short form: "behind pace", "on pace", "ahead of pace" (the workday
+    /// count stays in the panel and `takti status`).
+    public var shortPaceWords: String {
+        if p.autoRepace, p.isWorkday { return shortAutoWords }
+        switch p.state {
+        case .onPace: return "on pace"
+        case .behind: return "behind pace"
+        case .ahead, .farAhead: return "ahead of pace"
+        }
+    }
+
     /// Auto re-pace: today's spend against today's allowance at this hour.
     var autoWords: String {
         guard let t = rt else { return "on pace" }
@@ -230,6 +241,18 @@ public struct Words: Sendable {
         switch p.state {
         case .behind: return "\(Money.whole(mark - t.spent)) behind today\u{2019}s pace"
         case .ahead, .farAhead: return "\(Money.whole(t.spent - mark)) ahead of today\u{2019}s pace"
+        case .onPace: return "on pace"
+        }
+    }
+
+    /// The chat line's form of the auto re-pace words: "$12 behind pace", "$5 over today".
+    var shortAutoWords: String {
+        guard let t = rt else { return "on pace" }
+        let mark = Rounded.whole(p.paceMarkDollars ?? 0)
+        if p.mode == .autoWentOver { return "\(Money.whole(t.spent - t.allowance)) over today" }
+        switch p.state {
+        case .behind: return "\(Money.whole(mark - t.spent)) behind pace"
+        case .ahead, .farAhead: return "\(Money.whole(t.spent - mark)) ahead of pace"
         case .onPace: return "on pace"
         }
     }

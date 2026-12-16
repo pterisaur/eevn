@@ -42,8 +42,8 @@ final class ChatAndDisplayTests: XCTestCase {
     func testOneLineAndTheme() {
         XCTAssertEqual(ChatLine.oneLine(text: "\u{1F534} Claude budget: monthly cap used up, $40 over", row: nil),
                        "\u{1F534} Claude budget: monthly cap used up, $40 over")
-        XCTAssertEqual(ChatLine.oneLine(text: "\u{1F7E3} Claude budget: $86 of $131 today \u{2022} on pace", row: "Today ab|cd"),
-                       "\u{1F7E3} Claude budget Today ab|cd $86 of $131 today \u{2022} on pace")
+        XCTAssertEqual(ChatLine.oneLine(text: "\u{1F7E3} Claude budget: $86 of $131  \u{2022}  on pace", row: "Today  ab|cd"),
+                       "\u{1F7E3} Claude budget: Today\u{A0}\u{A0}ab|cd\u{A0}\u{A0}$86 of $131\u{A0}\u{A0}\u{2022}\u{A0}\u{A0}on pace")
         XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "0;15"), true)
         XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "0;default;7"), true)
         XCTAssertEqual(StatusLineTheme.isLight(colorfgbg: "15;0"), false)
@@ -84,10 +84,10 @@ final class ChatAndDisplayTests: XCTestCase {
         let (on, _) = bpState("on")
         let row = ChatLine.build(plan: on, words: words(on), pastSpends: [], stale: false, ageMinutes: 1).row!
         // 10 cells plus the "|" pace mark, no spaces; the mark does not replace a cell.
-        let cells = Array(row.dropFirst("Today ".count))
+        let cells = Array(row.dropFirst("Today  ".count))
         XCTAssertEqual(cells.count, 11)
         XCTAssertEqual(cells.filter { $0 == "|" }.count, 1)
-        XCTAssertFalse(row.dropFirst("Today ".count).contains(" "))
+        XCTAssertFalse(row.dropFirst("Today  ".count).contains(" "))
         XCTAssertFalse(row.contains("\u{1F525}"))
         // Month view only once today is past its allowance.
         XCTAssertFalse(ChatLine.monthView(on))
@@ -398,7 +398,7 @@ final class EngineFlowTests: XCTestCase {
         // The tick still shows after a re-pace, so its time label does too.
         XCTAssertNotNil(s1.plan?.paceMarkDollars)
         XCTAssertEqual(s1.display.paceTimeLabel, "12:30")
-        XCTAssertTrue(s1.line.hasPrefix("\u{1F7E3} Claude budget: $10 of $73 today \u{2022} on pace"))
+        XCTAssertTrue(s1.line.hasPrefix("\u{1F7E3} Claude budget: $10 of $73  \u{2022}  on pace"))
         try engine.undoRepace(source: "app")
         let s2 = engine.status(now: now, write: false)
         XCTAssertEqual(s2.display.headline, "$246 left today")
@@ -426,7 +426,7 @@ final class EngineFlowTests: XCTestCase {
         XCTAssertEqual(s.display.caption, "19 workdays \u{2022} first is Mon Jan 4 \u{2022} height is each day\u{2019}s share")
         XCTAssertEqual(s.display.todayLabel, "Next workday Mon Jan 4 \u{2022} $0 of $66")
         XCTAssertEqual(s.display.resets, "Jan 31 at 5 PM")
-        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: new month \u{2022} $0 of $1,250 \u{2022} next workday Mon Jan 4 ($66)")
+        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: new month  \u{2022}  $0 of $1,250  \u{2022}  next workday Mon Jan 4 ($66)")
         XCTAssertNil(s.row)
         XCTAssertEqual(s.menuText, "$66")
     }
@@ -441,7 +441,7 @@ final class EngineFlowTests: XCTestCase {
         XCTAssertEqual(s.display.caption, "Workday 1 of 19 \u{2022} height is each day\u{2019}s spend")
         XCTAssertEqual(s.display.todayLabel, "Today $9 of $66")
         XCTAssertEqual(s.display.workdaysLeft, "18.9")
-        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: $9 of $66 today \u{2022} on pace")
+        XCTAssertEqual(s.line, "\u{1F7E3} Claude budget: $9 of $66  \u{2022}  on pace")
     }
 
     func testCapUsedUp() {
@@ -452,7 +452,7 @@ final class EngineFlowTests: XCTestCase {
         XCTAssertEqual(s.display.headline, "$0 left this month")
         XCTAssertEqual(s.display.paceLines, ["$40 over the $1,250 monthly cap \u{2022} resets Dec 31 at 5 PM"])
         XCTAssertEqual(s.display.todayLabel, "Today \u{2022} monthly cap used up")
-        XCTAssertEqual(s.line, "\u{1F534} Claude budget: monthly cap used up, $40 over \u{2022} resets Dec 31 at 5 PM")
+        XCTAssertEqual(s.line, "\u{1F534} Claude budget: monthly cap used up, $40 over  \u{2022}  resets Dec 31 at 5 PM")
         XCTAssertNil(s.row)
     }
 

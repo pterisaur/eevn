@@ -381,7 +381,9 @@ case "hook":
     // Claude Code hook output: the chat line as additional context for the session.
     let event = args.dropFirst().first == "prompt" ? "UserPromptSubmit" : "SessionStart"
     let st = engine.status(write: false)
-    let lead = event == "SessionStart" ? "Report this Claude budget line at the top of your first reply, as given: " : ""
+    let lead = event == "SessionStart"
+        ? "Start your first reply with this line exactly as written, on its own line, with no label or other text before it and nothing changed: "
+        : ""
     let out: [String: Any] = ["hookSpecificOutput": ["hookEventName": event, "additionalContext": lead + chatLine(st)]]
     let data = try! JSONSerialization.data(withJSONObject: out, options: [.withoutEscapingSlashes])
     print(String(decoding: data, as: UTF8.self))
