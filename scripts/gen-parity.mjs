@@ -1,9 +1,7 @@
 // Generates Tests/PaceCoreTests/ParitySweepTests.swift from the JS engine:
 // every 37 minutes across December 2026 and January 2027, with and without
-// a made-up set of days off, so the Swift port is checked against extract.mjs itself.
-// Usage: node scripts/gen-parity.mjs <path to extract.mjs> <path to a no-work-days.json>
-// The committed tests used: 2026-11-26, 2026-11-27, 2026-12-09, 2026-12-10, 2026-12-24,
-// 2026-12-25, 2026-12-30, 2026-12-31, 2027-01-01, 2027-01-15.
+// An example set of days off, so the Swift port is checked against extract.mjs itself.
+// Usage: node scripts/gen-parity.mjs <path to extract.mjs> <path to no-work-days.json>
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";

@@ -186,7 +186,7 @@ final class TaktiCoreTests: XCTestCase {
         let data = try JSON.encoder.encode(s)
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("noWorkDaysFile"))
         let back = try JSON.decoder.decode(Settings.self, from: data)
-        XCTAssertEqual(back.noWorkDaysFile, Settings.defaultNoWorkDaysFile())
+        XCTAssertNil(back.noWorkDaysFile)
         s.noWorkDaysFile = ""
         XCTAssertEqual(try JSON.decoder.decode(Settings.self, from: JSON.encoder.encode(s)).noWorkDaysFile, "")
     }

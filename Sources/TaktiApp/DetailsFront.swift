@@ -84,7 +84,7 @@ enum DetailsFront {
         let restored = w.setFrameUsingName("TaktiDetails")
         // A saved frame on a display that is gone (or mostly off every screen) is not used.
         if !restored || !NSScreen.screens.contains(where: { $0.visibleFrame.intersection(w.frame).width > 200 }) { w.center() }
-        w.setFrameAutosaveName("TaktiDetails")
+        if Env.all["TAKTI_SMOKE"] != "1" { w.setFrameAutosaveName("TaktiDetails") }
         note("make: done, saved frame \(restored ? "used" : "none"), frame \(describe(w.frame))")
         return w
     }

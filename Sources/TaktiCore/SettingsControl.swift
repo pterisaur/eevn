@@ -169,7 +169,7 @@ public enum SettingsControl {
                        case "default", "all":
                            s.daysOffCalendarIDs = nil
                            return "reads days off from every calendar except holidays and birthdays"
-                       case "none":
+                       case "none", "default":
                            s.daysOffCalendarIDs = []
                            return "stopped reading days off from Mac calendars"
                        default:
@@ -210,16 +210,13 @@ public enum SettingsControl {
                            return "public holidays calendar set to \(c.title)"
                        }
                    }),
-        SettingKey(name: "no-work-days-file", values: "a path to a no-work-days.json, default, or none",
+        SettingKey(name: "no-work-days-file", values: "a path to a no-work-days.json, or none",
                    get: { s, _ in (s.noWorkDaysFile ?? "").isEmpty ? "none" : s.noWorkDaysFile! },
                    set: { s, v, _ in
                        switch v.lowercased() {
                        case "none":
                            s.noWorkDaysFile = ""
                            return "no-work-days file turned off"
-                       case "default":
-                           s.noWorkDaysFile = Settings.defaultNoWorkDaysFile() ?? ""
-                           return "no-work-days file set to the default"
                        default:
                            let path = (v as NSString).expandingTildeInPath
                            guard FileManager.default.fileExists(atPath: path) else { throw FetchError("No file at \(v).") }

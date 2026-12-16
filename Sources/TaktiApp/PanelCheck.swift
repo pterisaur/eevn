@@ -60,9 +60,9 @@ enum PanelCheck {
             if d.model.engine.readingFile().reading == nil {
                 let now = Clock.now()
                 let next = Calendar.current.date(byAdding: .month, value: 1, to: Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: now)) ?? now)
-                d.model.engine.record(.success(Reading(takenAt: now, usedDollars: 600, limitDollars: 1250, source: "oauth", resetsAt: next)),
+                d.model.engine.record(.success(Reading(takenAt: now, usedDollars: 480, limitDollars: 1000, source: "oauth", resetsAt: next)),
                                       diagnostics: "self-check fixture reading")
-                note("empty test home: wrote a fixture reading ($600 of $1,250)")
+                note("empty test home: wrote a fixture reading ($480 of $1,000)")
             }
             d.model.recompute()
             UserDefaults.standard.set(false, forKey: "loggedCostExpanded")

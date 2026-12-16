@@ -7,10 +7,10 @@ H=$(mktemp -d "${TMPDIR:-/tmp}/takti-smoke.XXXX")
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 Y=$(date -u -v-1d +%Y-%m-%dT06:59:00Z)
 cat > "$H/reading.json" <<EOF
-{"fetch":{"lastAttemptAt":"$NOW"},"reading":{"takenAt":"$NOW","usedDollars":600,"limitDollars":1250,"source":"oauth"}}
+{"fetch":{"lastAttemptAt":"$NOW"},"reading":{"takenAt":"$NOW","usedDollars":600,"limitDollars":1000,"source":"oauth"}}
 EOF
-echo "{\"t\":\"$Y\",\"used\":560,\"limit\":1250,\"source\":\"oauth\"}" > "$H/history.jsonl"
-echo "{\"t\":\"$NOW\",\"used\":600,\"limit\":1250,\"source\":\"oauth\"}" >> "$H/history.jsonl"
+echo "{\"t\":\"$Y\",\"used\":560,\"limit\":1000,\"source\":\"oauth\"}" > "$H/history.jsonl"
+echo "{\"t\":\"$NOW\",\"used\":600,\"limit\":1000,\"source\":\"oauth\"}" >> "$H/history.jsonl"
 export TAKTI_HOME="$H" TAKTI_SMOKE=1
 build/Takti.app/Contents/MacOS/Takti > "$H/app.log" 2>&1 &
 PID=$!

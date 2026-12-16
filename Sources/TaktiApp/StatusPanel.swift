@@ -138,7 +138,7 @@ final class PanelController: NSObject {
             b.sendAction(on: [.leftMouseDown, .rightMouseDown])
             b.imagePosition = .imageLeft
         }
-        item.autosaveName = "takti-status"
+        item.autosaveName = Env.all["TAKTI_SMOKE"] == "1" ? "takti-status-test" : "takti-status"
         updateItem()
         sink = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateItem() }

@@ -354,7 +354,7 @@ public enum Fmt {
     static let utc = TimeZone(secondsFromGMT: 0)!
 
     /// "Mon Dec 14".
-    /// Monthly cap used: "$786 of $1,250 \u{2022} 63%", or over the cap "$50 over \u{2022} 104%".
+    /// Monthly cap used: "$786 of $1,000 \u{2022} 63%", or over the cap "$50 over \u{2022} 104%".
     /// The dollars are rounded for display first and the whole percent is worked out from those
     /// shown numbers. Below the cap it never reads 100%, and over it never reads 100% either.
     public static func capUsed(used: Double, limit: Double) -> String {

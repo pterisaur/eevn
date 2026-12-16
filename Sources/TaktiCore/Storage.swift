@@ -147,7 +147,8 @@ public enum JSON {
 public struct Settings: Codable, Equatable, Sendable {
     public var hours: WorkHours = .standard
     public var daysOff = DaysOff()
-    /// A no-work-days.json to import days off from, read fresh on every update.
+    /// A no-work-days.json to import days off from, read fresh on every update. None by
+    /// default; set one with `takti settings set no-work-days-file PATH`.
     public var noWorkDaysFile: String?
     /// Used only when the account's dollar cap cannot be read and the CodexBar
     /// snapshot percentage is the fallback.
@@ -169,7 +170,7 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Mac calendars (EventKit identifiers) read for days off. Nil means every calendar
     /// except holiday and birthday calendars.
     public var daysOffCalendarIDs: [String]?
-    /// The time zone work hours are in (IANA id). Nil means America/Denver.
+    /// The time zone work hours are in (IANA id). Nil means the Mac's own time zone.
     public var timeZoneID: String?
     /// Open at login, as asked for. The running app applies it (macOS only lets the app
     /// register itself). Nil means it was never set here; the app's own state stands.
@@ -177,9 +178,7 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Names for days added in Takti (date -> label), shown instead of "Day off".
     public var dayOffLabels: [String: String] = [:]
 
-    public init() {
-        noWorkDaysFile = Settings.defaultNoWorkDaysFile()
-    }
+    public init() {}
 
     public init(from decoder: Decoder) throws {
         self.init()
@@ -226,11 +225,8 @@ public struct Settings: Codable, Equatable, Sendable {
         case hours, daysOff, noWorkDaysFile, capFallbackDollars, baseline, alertThresholds, driftAlertWorkdays, autoRepace, holidayCalendarID, lowAllowanceAlert, dayOffKeywords, daysOffCalendarIDs, timeZoneID, openAtLogin, dayOffLabels
     }
 
-    /// The work-hours time zone (America/Denver unless set).
-    public var timeZone: TimeZone { timeZoneID.flatMap(TimeZone.init(identifier:)) ?? WorkCalendar.denver }
-
-    /// No no-work-days file by default; one can be chosen in Settings or with the CLI.
-    public static func defaultNoWorkDaysFile() -> String? { nil }
+    /// The work-hours time zone (the Mac's own unless set).
+    public var timeZone: TimeZone { timeZoneID.flatMap(TimeZone.init(identifier:)) ?? TimeZone.current }
 
     public func importedDaysOff() -> Set<String> {
         guard let f = noWorkDaysFile, !f.isEmpty else { return [] }
