@@ -19,7 +19,7 @@ It also comes with:
 ## Install
 
 1. Double-click **Takti.zip**. You get a **Takti** folder.
-2. Drag **Takti.app** from that folder into your **Applications** folder.
+2. Drag **Takti.app** from that folder into your **Applications** folder **before you open it**. If you open it where it was unzipped, macOS runs it from a temporary copy, and Open at login won't stick. (If you do open it from elsewhere, Takti offers to move itself to Applications.)
 3. Open Takti from Applications. The first time, macOS stops it; follow the next section.
 
 ## Opening Takti the first time
@@ -33,7 +33,15 @@ Takti is not signed by an Apple-registered developer, so macOS can't check it an
 4. macOS asks for your Mac login password (or Touch ID). Enter it.
 5. macOS asks once more whether to open Takti. Click **Open Anyway**.
 
-After this, Takti opens normally. A Takti icon (small vertical bars) appears in the menu bar.
+After this, Takti opens normally. A Takti icon (small vertical bars) appears in the menu bar. If you don't see it, read the next section.
+
+## Don't see the icon?
+
+Takti has no Dock icon; it lives only in the menu bar. If it's running but you can't see it:
+
+- **Menu bar managers** (Bartender, Ice, Thaw, Hidden Bar and similar) may put new items in their hidden section. Reveal that section and drag Takti out of it.
+- **MacBooks with a notch** hide icons that don't fit beside the notch. Quit a few other menu bar apps, or hold Command (⌘) and drag Takti further right.
+- **Open Takti again** from Applications. It opens its Details window, or Settings with a note if the icon is hidden. Opening it again never starts a second copy.
 
 **After each update** (a new Takti.zip), macOS may ask you to do the Open Anyway steps again, and Takti may ask again for Calendar access and for keychain access. Choose **Allow** or **Always Allow** each time.
 

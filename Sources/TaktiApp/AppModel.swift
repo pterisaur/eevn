@@ -10,6 +10,8 @@ import UserNotifications
 final class AppModel: ObservableObject {
     @Published private(set) var status: Status
     @Published private(set) var refreshing = false
+    /// Set when the menu bar icon can't be seen; Settings shows it at the top.
+    @Published var hiddenIconNote: String?
     @Published private(set) var menuImage: NSImage = NSImage()
     @Published private(set) var menuAccessibility = ""
     @Published var openAtLogin: Bool = SMAppService.mainApp.status == .enabled

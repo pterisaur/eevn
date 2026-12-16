@@ -21,6 +21,10 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                if let n = model.hiddenIconNote {
+                    Text(n).font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 group("General") {
                     SettingRow("Open at login", "Starts Takti in the menu bar when you log in to this Mac.") {
                         // Shows macOS's own login item state, not only the saved request.

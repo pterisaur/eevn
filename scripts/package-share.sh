@@ -16,11 +16,13 @@ cp docs/INSTALL.md "$D/INSTALL.md"
 cat > "$D/README.txt" <<'EOF'
 Takti: workday pacing for your Claude monthly cap, in the menu bar.
 
-1. Drag Takti.app into your Applications folder.
-2. Open it. macOS will say it can't check the app. Follow "Opening Takti the first time"
+1. Drag Takti.app into your Applications folder before opening it (opened from here,
+   macOS runs a temporary copy and Open at login won't stick).
+2. Open it from Applications. macOS will say it can't check the app. Follow "Opening Takti the first time"
    in INSTALL.md (System Settings > Privacy & Security > Open Anyway).
 3. In Takti, open Details > Settings to turn on Open at login and install the takti command.
 
+No icon in the menu bar? See "Don't see the icon?" in INSTALL.md.
 INSTALL.md has the full guide, including how to uninstall.
 EOF
 (cd dist && ditto -c -k --sequesterRsrc --keepParent Takti Takti.zip)

@@ -12,7 +12,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A menu bar app keeps running with no window open; hiding the panel must not quit it.
         ProcessInfo.processInfo.disableAutomaticTermination("Takti lives in the menu bar")
+        // One running copy: a second launch shows the first one and quits. Then, once, an
+        // offer to move into Applications (moving relaunches from there).
+        if FirstLaunch.handOffToRunningCopy() || FirstLaunch.offerMoveToApplications() {
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+            return
+        }
         panel = PanelController(model: model)
+        if let item = panel?.item { FirstLaunch.checkIconSoon(item, model: model) }
         PanelCheck.runIfRequested(self)
         // Notification permission is asked once the app is running (not while it starts),
         // and its answer, or the error, is logged and kept in status.json.
@@ -20,6 +27,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Opening Takti again (from Applications, Spotlight or a second launch) shows the Details
+    /// window, or Settings with a note when the menu bar icon can't be seen.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard let item = panel?.item else { return true }
+        if FirstLaunch.iconIsHidden(item) {
+            model.hiddenIconNote = FirstLaunch.hiddenNote
+            DetailsFront.show(model: model, tab: 2)
+        } else {
+            DetailsFront.show(model: model)
+        }
+        return false
+    }
 }
 
 @main
