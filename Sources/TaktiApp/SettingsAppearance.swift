@@ -153,15 +153,26 @@ struct AppearancePane: View {
     var paletteBox: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Colors", "Used for pace in the popover, the menu bar mark, the app icon and the chat line. Under, middle and over.")
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                ForEach(0..<3, id: \.self) { row in
-                    GridRow {
-                        ForEach(Palette.schemes[(row * 3)..<(row * 3 + 3)]) { p in paletteTile(p) }
+            // The cards, and beside them a live preview of the bars in the hovered (or chosen)
+            // palette. Beside, not below, so Appearance still fits without scrolling.
+            HStack(alignment: .bottom, spacing: 18) {
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    ForEach(0..<3, id: \.self) { row in
+                        GridRow {
+                            ForEach(Palette.schemes[(row * 3)..<(row * 3 + 3)]) { p in paletteTile(p) }
+                        }
                     }
                 }
+                PalettePreview(palette: previewPalette)
             }
         }
         .padding(14)
+    }
+
+    /// The hovered card's palette, else the chosen one.
+    var previewPalette: PaletteScheme {
+        if let h = hover, h.hasPrefix("palette:") { return Palette.scheme(String(h.dropFirst(8))) }
+        return s.scheme
     }
 
     func gradient(_ p: PaletteScheme) -> LinearGradient {

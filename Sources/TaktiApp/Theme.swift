@@ -24,7 +24,11 @@ extension NSColor {
 struct Theme {
     let dark: Bool
 
-    init(_ scheme: ColorScheme) { dark = scheme == .dark }
+    let palette: PaletteScheme
+
+    /// The palette comes from the environment (`\.palette`), so every view that draws with it
+    /// is redrawn the moment the setting changes, not at the next data refresh.
+    init(_ scheme: ColorScheme, _ palette: PaletteScheme) { dark = scheme == .dark; self.palette = palette }
 
     var background: Color { Color(Palette.popoverBackground(dark: dark)) }
     var primary: Color { Color(Palette.primaryText(dark: dark)) }
@@ -44,9 +48,8 @@ struct Theme {
     var buttonFill: Color { dark ? Color(hex: 0x3A3A3C) : Color.white }
     var buttonStroke: Color { dark ? Color.white.opacity(0.10) : Color.black.opacity(0.10) }
 
-    /// The chosen palette (Settings > Appearance), set by AppModel whenever the settings load.
+    /// The chosen palette for code outside a view (the glyph sheet), set by AppModel.
     @MainActor static var palette: PaletteScheme = Palette.scheme(nil)
-    var palette: PaletteScheme { MainActor.assumeIsolated { Theme.palette } }
 
     func pace(_ s: PaceState) -> Color { Color(palette.pace(s, dark: dark)) }
     /// Pace words: the pace color brought to 4.5:1 on the popover.
@@ -155,10 +158,11 @@ struct Caret: Shape {
 /// The popover's flat button: white fill, hairline edge, 12 pt medium.
 struct PopoverButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.palette) private var palette
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let t = Theme(scheme)
+        let t = Theme(scheme, palette)
         configuration.label
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(t.primary.opacity(enabled ? 1 : 0.4))
@@ -170,5 +174,18 @@ struct PopoverButtonStyle: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(t.buttonStroke, lineWidth: 0.5))
             .contentShape(Rectangle())
             .hoverFill(cornerRadius: 6)
+    }
+}
+
+/// The chosen palette, set at the top of the popover and the Details window from the model's
+/// settings. A change reaches every view that reads it at once.
+private struct PaletteKey: EnvironmentKey {
+    static let defaultValue: PaletteScheme = Palette.scheme(nil)
+}
+
+extension EnvironmentValues {
+    var palette: PaletteScheme {
+        get { self[PaletteKey.self] }
+        set { self[PaletteKey.self] = newValue }
     }
 }

@@ -19,6 +19,7 @@ struct DetailsWindow: View {
         page
             .frame(minWidth: 1000, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity, alignment: .topLeading)
             .background(SettingsView.contentBackground(dark: scheme == .dark))
+            .environment(\.palette, model.settings.scheme)
             .toolbar {
                 ToolbarItem(placement: .principal) { tabPicker }
             }
@@ -96,6 +97,7 @@ struct ValueRow: View {
 struct MonthView: View {
     @ObservedObject var model: AppModel
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.palette) private var palette
     @State private var selected: String?
     @State private var showTable = false
     @State private var chartWidth: CGFloat = 900
@@ -151,7 +153,7 @@ struct MonthView: View {
     var scale: Double { model.chart?.scale ?? 1 }
 
     func color(_ p: DayPoint) -> Color {
-        Theme(scheme).bar(height: Heights.colorHeight(p.dollars, originalShare: lineDollars), line: Heights.colorLine)
+        Theme(scheme, palette).bar(height: Heights.colorHeight(p.dollars, originalShare: lineDollars), line: Heights.colorLine)
     }
 
     var chart: some View {
@@ -167,7 +169,7 @@ struct MonthView: View {
             }
             if lineDollars > 0 {
                 RuleMark(y: .value("Even share", lineDollars))
-                    .foregroundStyle(Theme(scheme).secondary.opacity(0.5))
+                    .foregroundStyle(Theme(scheme, palette).secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
         }

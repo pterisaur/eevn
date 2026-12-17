@@ -138,6 +138,8 @@ final class AppModel: ObservableObject {
             // Draws the menu bar mark sheet and quits.
         } else if smoke, UICheck.runIfRequested(self) {
             // The UI check drives the app and quits.
+        } else if smoke, LagCheck.runIfRequested(self) {
+            // The palette lag check drives the app and quits.
         } else if smoke, Env.all["TAKTI_SNAPSHOT"] != nil {
             Snapshot.runIfRequested(self)
         } else if smoke, let p = Env.all["TAKTI_POPLOG"] {

@@ -10,6 +10,7 @@ struct DaysChart: View {
     /// The hovered (or arrow-key) bar; the caption above the chart shows its text.
     @Binding var hovered: Int?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.palette) private var palette
     @FocusState private var focused: Bool
 
     static let width: CGFloat = 308
@@ -24,7 +25,7 @@ struct DaysChart: View {
     func x(_ i: Int) -> CGFloat { CGFloat(i) * (barWidth + Self.gap) }
 
     var body: some View {
-        let t = Theme(scheme)
+        let t = Theme(scheme, palette)
         ZStack(alignment: .topLeading) {
             // The even-share hairline, behind the bars.
             Rectangle().fill(t.secondary.opacity(0.22))
@@ -126,6 +127,7 @@ struct ChartLegend: View {
     let model: ChartModel
     var faded = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.palette) private var palette
 
     var hasSpent: Bool { model.days.contains { $0.kind == .past || ($0.kind == .today && $0.fillHeight > 0) } }
     var hasUnspent: Bool { model.days.contains { $0.kind == .future || ($0.kind == .today && $0.fillHeight < $0.height) } }
@@ -139,16 +141,10 @@ struct ChartLegend: View {
 
     /// The keys at their natural width (the snapshot harness checks this fits in 308 pt).
     var content: some View {
-        let t = Theme(scheme)
+        let t = Theme(scheme, palette)
         return HStack(spacing: 12) {
             if hasSpent {
-                HStack(spacing: 4) {
-                    Text("under").lineLimit(1).fixedSize()
-                    RoundedRectangle(cornerRadius: 2).fill(t.spectrum).frame(width: 28, height: 8)
-                    Text("over").lineLimit(1).fixedSize()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Color: blue under the share, crimson over")
+                SpectrumKey(theme: t)
             }
             if hasUnspent {
                 HStack(spacing: 4) {
@@ -160,5 +156,63 @@ struct ChartLegend: View {
         .font(.system(size: 10))
         .foregroundStyle(t.secondary)
         .opacity(faded ? 0.45 : 1)
+    }
+}
+
+/// The legend's color key: "under", the palette's spectrum, "over". Shared by the chart legends
+/// and the Appearance preview, so they always match.
+struct SpectrumKey: View {
+    let theme: Theme
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("under").lineLimit(1).fixedSize()
+            RoundedRectangle(cornerRadius: 2).fill(theme.spectrum).frame(width: 28, height: 8)
+            Text("over").lineLimit(1).fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Bar color runs from under the share to over it")
+    }
+}
+
+/// Settings > Appearance preview: ten bars around the even-share line, colored by the same rule
+/// as the real chart (`Heights.colorHeight` on the fixed color scale), at the popover chart's bar
+/// width, 2 pt gap and 2 pt corners, with its even-share hairline and the real legend key below.
+struct PalettePreview: View {
+    let palette: PaletteScheme
+    @Environment(\.colorScheme) private var scheme
+
+    /// Spend as a share of the even share: well under (the first color in full), near, over,
+    /// and 1.6x (the last color in full).
+    static let ratios: [Double] = [0.08, 0.4, 0.75, 0.95, 1.05, 0.55, 1.25, 1.6, 0.85, 1.15]
+    /// The popover's bar width for a 23-workday month.
+    static let barWidth = (DaysChart.width - DaysChart.gap * 22) / 23
+    static let top: CGFloat = 92
+    static var width: CGFloat { CGFloat(ratios.count) * barWidth + CGFloat(ratios.count - 1) * DaysChart.gap }
+
+    var body: some View {
+        let t = Theme(scheme, palette)
+        // As in the popover, the scale top is twice the even share, so the line sits at half.
+        let line = Self.top / 2
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .bottomLeading) {
+                Rectangle().fill(t.secondary.opacity(0.22))
+                    .frame(width: Self.width, height: 0.5)
+                    .offset(y: -(line - 0.25))
+                HStack(alignment: .bottom, spacing: DaysChart.gap) {
+                    ForEach(Array(Self.ratios.enumerated()), id: \.offset) { _, r in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(t.bar(height: Heights.colorHeight(r, originalShare: 1), line: Heights.colorLine))
+                            .frame(width: Self.barWidth, height: max(CGFloat(Heights.minimum), CGFloat(r / 2) * Self.top))
+                    }
+                }
+            }
+            .frame(width: Self.width, height: Self.top, alignment: .bottomLeading)
+            SpectrumKey(theme: t)
+                .font(.system(size: 10))
+                .foregroundStyle(t.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview of the daily bars in these colors, from under the share to over it")
     }
 }

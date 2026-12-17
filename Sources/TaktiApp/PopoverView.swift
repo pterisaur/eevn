@@ -15,7 +15,7 @@ struct PopoverView: View {
 
     var st: Status { model.status }
     var d: Display { st.display }
-    var t: Theme { Theme(scheme) }
+    var t: Theme { Theme(scheme, model.settings.scheme) }
     var paceColor: Color { t.pace(st.plan?.capUsedUp == true ? .farAhead : st.paceState) }
     var paceTextColor: Color { t.paceText(st.plan?.capUsedUp == true ? .farAhead : st.paceState) }
 
@@ -48,6 +48,7 @@ struct PopoverView: View {
         }
         .padding(.top, 16)
         .padding(.horizontal, 16)
+        .environment(\.palette, model.settings.scheme)
         .padding(.bottom, 14)
         .frame(width: 340, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -267,9 +268,10 @@ struct TodayBar: View {
     let status: Status
     let color: Color
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.palette) private var palette
 
     var body: some View {
-        let t = Theme(scheme)
+        let t = Theme(scheme, palette)
         let p = status.plan
         let w = DaysChart.width
         VStack(alignment: .leading, spacing: 4) {

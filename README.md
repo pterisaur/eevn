@@ -6,7 +6,7 @@ It also comes with a `takti` command line tool and a Claude Code plugin. The plu
 
 Takti is an unofficial project. It is not made by, affiliated with or endorsed by Anthropic.
 
-## Beta for testers (0.2.5-beta)
+## Beta for testers (0.2.6-beta)
 
 This is a beta. Expect rough edges, and please report what you find.
 
