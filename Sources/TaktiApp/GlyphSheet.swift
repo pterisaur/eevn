@@ -24,6 +24,13 @@ enum GlyphSheet {
             }
             return true
         }
+        if let out = env["TAKTI_MARKSHEET"] {
+            DispatchQueue.main.async {
+                writeActualSizeSheets(prefix: out)
+                NSApp.terminate(nil)
+            }
+            return true
+        }
         guard let out = env["TAKTI_GLYPHSHEET"] else { return false }
         DispatchQueue.main.async {
             write(to: out)
@@ -165,6 +172,53 @@ enum GlyphSheet {
         sheet.draw(in: NSRect(x: 0, y: 0, width: W, height: H))
         NSGraphicsContext.restoreGraphicsState()
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// TAKTI_MARKSHEET=<prefix>: every mark in every state at actual size, not magnified:
+    /// <prefix>-1x.png (one pixel per point) and <prefix>-2x.png (two pixels per point), with
+    /// rows for the light and dark menu bar, black and white and palette colors.
+    static func writeActualSizeSheets(prefix: String) {
+        let states: [(String, MenuBarImage.MarkState)] = [("Behind", .behind), ("On pace", .onPace), ("Ahead", .ahead), ("Far ahead", .farAhead), ("Out", .out)]
+        let glyphs = MenuBarImage.Glyph.allCases.filter { $0 != .none }
+        let modes: [(String, Bool, Bool)] = [("light, b&w", false, false), ("dark, b&w", true, false), ("light, color", false, true), ("dark, color", true, true)]
+        let labelW: CGFloat = 150, cellW: CGFloat = 74, cellH: CGFloat = 26, top: CGFloat = 22
+        let W = labelW + cellW * CGFloat(states.count) + 8
+        let H = top + cellH * CGFloat(glyphs.count * modes.count) + 8
+        for scale in [1, 2] as [CGFloat] {
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(W * scale), pixelsHigh: Int(H * scale),
+                                       bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            rep.size = NSSize(width: W, height: H)
+            var items: [[NSBitmapImageRep]] = []
+            for g in glyphs { for m in modes { items.append(states.map { item(g, $0.1, color: m.2, dark: m.1, scale: scale) }) } }
+            NSGraphicsContext.saveGraphicsState()
+            let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+            NSGraphicsContext.current = ctx
+            ctx.cgContext.translateBy(x: 0, y: H)
+            ctx.cgContext.scaleBy(x: 1, y: -1)
+            NSColor.white.setFill()
+            NSRect(x: 0, y: 0, width: W, height: H).fill()
+            let flipped = NSGraphicsContext(cgContext: ctx.cgContext, flipped: true)
+            NSGraphicsContext.current = flipped
+            let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10), .foregroundColor: NSColor.darkGray]
+            for (i, st) in states.enumerated() {
+                NSAttributedString(string: st.0, attributes: small).draw(at: NSPoint(x: labelW + CGFloat(i) * cellW + 2, y: 6))
+            }
+            var row = 0
+            for g in glyphs {
+                for m in modes {
+                    let y = top + CGFloat(row) * cellH
+                    NSAttributedString(string: "\(g.name), \(m.0)", attributes: small).draw(at: NSPoint(x: 6, y: y + 7))
+                    for (i, r) in items[row].enumerated() {
+                        r.draw(in: NSRect(x: labelW + CGFloat(i) * cellW, y: y, width: r.size.width, height: r.size.height),
+                               from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
+                    }
+                    row += 1
+                }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(prefix)-\(Int(scale))x.png"))
+        }
     }
 
     /// One menu bar item: mark, then the amount as the system draws a status item title.

@@ -36,7 +36,7 @@ public enum MenuBarMarkState: CaseIterable, Sendable {
 
     /// The share of the gauge's ring that is filled, clockwise from the top. Like the bars, the
     /// gauge shows the headroom left (the owner, 2026-12-17): full behind, two thirds on pace,
-    /// one third ahead, a sliver (15%, the least that shows at 11 pt) far ahead, none out of budget.
+    /// one third ahead, a sliver (15%, first chosen as the least that shows on an 11 pt ring; at 15 pt it is wider) far ahead, none out of budget.
     public var ringFill: Double {
         switch self {
         case .behind: return 1

@@ -97,10 +97,15 @@ enum MenuBarImage {
         Glyph(rawValue: MenuBarMarkState.shapeName(saved: Prefs.defaults.string(forKey: "menuBarMark"))) ?? .bars
     }
 
-    static let gap: CGFloat = 4
-    static let size = NSSize(width: 11, height: 16)
-    /// The logo's drawn size: 16 pt (whole points, so it stays sharp at 1x), close to
-    /// CodexBar's Claude mark. The drawn marks stay 11 pt wide.
+    /// The space drawn after the mark. With the amount's own side bearing (about half a point
+    /// before the "$") it leaves 6 pt between the mark's visible edge and the first glyph, for
+    /// every shape (the owner, 2026-12-17: 6 to 8 px; measured 12 px in a 2x render).
+    static let gap: CGFloat = 5.5
+    /// Bars and gauge: 15 pt, the Claude logo's drawn size (its 16 pt box holds about 15 pt of
+    /// drawing), so all three marks look the same size beside the amount.
+    static let size = NSSize(width: 15, height: 16)
+    /// The logo's box: 16 pt (whole points, so it stays sharp at 1x), close to CodexBar's
+    /// Claude mark.
     static let sparkSide: CGFloat = 16
     /// The pale tint's strength: unlit bars and the gauge's unfilled ring.
     static let paleAlpha = CGFloat(MenuBarMarkState.paleAlpha)
@@ -131,19 +136,21 @@ enum MenuBarImage {
                 tint.setFill()
                 ClaudeSpark.path(in: NSRect(x: 0, y: (size.height - sparkSide) / 2, width: sparkSide, height: sparkSide)).fill()
             case .bars:
-                // 2.6 pt bars, 1.6 pt apart, 5, 8 and 11 pt tall on a shared baseline. Lit bars
-                // are the tint; the rest are solid pale tint, never outlines.
-                for (i, h) in [5.0, 8.0, 11.0].enumerated() {
-                    let r = NSRect(x: 0.5 + Double(i) * 4.2, y: 13.5 - h, width: 2.6, height: h)
+                // 3.5 pt bars, 2 pt apart, 7, 11 and 15 pt tall on a shared baseline (the
+                // earlier 11 pt bars scaled up; whole pixels at 2x). Lit bars are the tint; the
+                // rest are solid pale tint, never outlines.
+                for (i, h) in [7.0, 11.0, 15.0].enumerated() {
+                    let r = NSRect(x: 0.5 + Double(i) * 5.5, y: 15.5 - h, width: 3.5, height: h)
                     (i < state.litBars ? tint : faint).setFill()
-                    NSBezierPath(roundedRect: r, xRadius: 0.8, yRadius: 0.8).fill()
+                    NSBezierPath(roundedRect: r, xRadius: 1.1, yRadius: 1.1).fill()
                 }
             case .gauge:
-                // An 11 pt ring (2.2 pt band) on the bars' 13.5 pt baseline. The filled share runs
-                // clockwise from the top in the tint; the rest is solid pale tint, never an
-                // outline. Solid, not segmented: at 1x the segment gaps fall under a pixel.
-                let lw = 2.2, r = (11 - lw) / 2
-                let c = NSPoint(x: size.width / 2, y: 13.5 - 5.5)
+                // A 15 pt ring (3 pt band, the earlier 11 pt ring's proportion) on the bars'
+                // 15.5 pt baseline. The filled share runs clockwise from the top in the tint;
+                // the rest is solid pale tint, never an outline. Solid, not segmented: at 1x the
+                // segment gaps fall under a pixel.
+                let lw = 3.0, r = (15 - lw) / 2
+                let c = NSPoint(x: size.width / 2, y: 15.5 - 7.5)
                 let ring = NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
                 ring.lineWidth = lw
                 faint.setStroke()

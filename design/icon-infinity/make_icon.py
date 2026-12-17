@@ -2,8 +2,10 @@
 the app icon follows the macOS "Icon and widget style" setting (Default, Dark, Clear, Tinted).
 
 Each document has:
-- fill: the tile background, as a gradient: light FFFFFF to E9E9E9, with a dark specialization
-  272E38 to 28303B (draw.py's tiles). The system draws the tile shape; no tile in the layers.
+- no fill: the system draws its own tile background for each appearance, the same as Apple's
+  apps (measured with ictool 2026-12-17: Default plain FFFFFF; Dark a neutral gradient, 282828
+  near the top to 131313 near the bottom). The system draws the tile shape; no tile in the
+  layers. draw.py's static tiles use the same neutrals.
 - a back group: the solid track (left arc and its half of the falling band, right arc and its
   half), with the falling band cut where the rising band crosses over it, and the fold
   crescents on top of the arcs;
@@ -67,17 +69,6 @@ def layer_svg(colors, mode, names):
 """
 
 
-def srgb(h, a=1.0):
-    r, g, b = draw.rgb(h)
-    return f"extended-srgb:{r:.5f},{g:.5f},{b:.5f},{a:.5f}"
-
-
-def fill(mode):
-    top, bottom, _, _ = draw.BG[mode]
-    return {"linear-gradient": [srgb(top), srgb(bottom)],
-            "orientation": {"start": {"x": 0.5, "y": 0}, "stop": {"x": 0.5, "y": 0.7}}}
-
-
 def document(sid, names):
     folder = os.path.join(OUT, f"{sid}.icon")
     os.makedirs(os.path.join(folder, "Assets"), exist_ok=True)
@@ -97,7 +88,6 @@ def document(sid, names):
         groups.append({"layers": layers, "shadow": {"kind": "neutral", "opacity": 0.5},
                        "translucency": {"enabled": False, "value": 0.5}})
     doc = {
-        "fill-specializations": [{"value": fill("light")}, {"appearance": "dark", "value": fill("dark")}],
         "groups": groups,
         "supported-platforms": {"squares": ["macOS"]},
     }
