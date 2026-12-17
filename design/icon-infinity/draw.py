@@ -27,9 +27,9 @@ about 20% darker and slightly cooler. Segments step evenly between the two color
 starting and ending where the reference's segments sit between teal, purple and coral
 (SEG_T).
 Tile: the macOS icon tile measured on this Mac (824 px squircle at 100 px, superellipse
-exponent 4.5). Light: plain FFFFFF; dark: a neutral 292929 to 121212. Both match the background macOS draws
-behind Apple's own icons (Icon Composer's automatic fill, measured with ictool 2026-12-17), so
-the static icons for other palettes sit with the system's tiles in the Dock.
+exponent 4.5). Light: plain FFFFFF, the system's own tile. Dark: a neutral 1E1E1E to 212121, what the other
+apps' dark tiles read in the Dock (measured 2026-12-17), and what make_icon.py's dark fill
+renders as.
 The reference tile (986 px, centered at REF_TILE_C) maps onto that tile.
 Small version: the same silhouette with the segment gaps closed (segments keep their stepped
 colors) and, on the light tile, a sand middle color deepened to SAND_SMALL_LIGHT.
@@ -59,7 +59,7 @@ C = 512.0
 TILE = (100.0, 924.0)
 SQ_N = 4.5
 S = (TILE[1] - TILE[0]) / REF_TILE      # reference px to icon px
-BG = {"light": ("FFFFFF", "FFFFFF", "FFFFFF", 0.9), "dark": ("292929", "121212", "4E4E4E", 0.6)}
+BG = {"light": ("FFFFFF", "FFFFFF", "FFFFFF", 0.9), "dark": ("1E1E1E", "212121", "4E4E4E", 0.6)}
 
 NAMED = {  # light, dark: the app's named palette colors (TaktiCore/PaletteSchemes.swift)
     "blue": ("337DFD", "54A2FF"), "purple": ("AC51FB", "C280FF"), "red": ("C2184A", "FF5C7C"),

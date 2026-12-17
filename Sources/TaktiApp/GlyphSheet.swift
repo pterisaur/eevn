@@ -130,9 +130,11 @@ enum GlyphSheet {
             ("Warm wallpaper tint", NSColor(srgbRed: 0.98, green: 0.80, blue: 0.62, alpha: 1), NSColor(srgbRed: 0.95, green: 0.68, blue: 0.70, alpha: 1), NSColor(white: 0, alpha: 0.85)),
         ]
         let states: [(String, NSImage, String)] = [
-            ("On pace", MenuBarImage.image(MenuBarImage.glyph, .onPace, tint: .black, template: true), "$217"),
-            ("Before the first reading", MenuBarImage.image(MenuBarImage.glyph, .onPace, tint: NSColor.black.withAlphaComponent(0.5), template: true), "$0"),
-            ("Out of budget", MenuBarImage.image(MenuBarImage.glyph, .out, tint: .black, template: true), "$0"),
+            // Each mark as MenuBarImage.render draws it in black and white: full strength always.
+            ("Bars, on pace", MenuBarImage.image(.bars, .onPace, tint: .black, template: true), "$217"),
+            ("Logo, no reading yet", MenuBarImage.image(.claudeSpark, .onPace, tint: .black, template: true), "\u{2013}"),
+            ("Gauge, out of budget", MenuBarImage.image(.gauge, .out, tint: .black, template: true), "$0"),
+            ("Bars, out of budget", MenuBarImage.image(.bars, .out, tint: .black, template: true), "$0"),
         ]
         let cellW: CGFloat = 110, cellH: CGFloat = 24, scale: CGFloat = 2, labelW: CGFloat = 170, pad: CGFloat = 16, top: CGFloat = 34
         let W = labelW + (cellW * scale + pad) * CGFloat(states.count) + pad

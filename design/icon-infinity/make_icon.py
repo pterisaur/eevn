@@ -2,10 +2,13 @@
 the app icon follows the macOS "Icon and widget style" setting (Default, Dark, Clear, Tinted).
 
 Each document has:
-- no fill: the system draws its own tile background for each appearance, the same as Apple's
-  apps (measured with ictool 2026-12-17: Default plain FFFFFF; Dark a neutral gradient, 282828
-  near the top to 131313 near the bottom). The system draws the tile shape; no tile in the
-  layers. draw.py's static tiles use the same neutrals.
+- light: no fill, so the system draws its own plain white tile, as for Apple's apps.
+- dark: a neutral fill, DARK_FILL, top to bottom. The rendered tile reads about 1E1E1E at the
+  top to 212121 near the bottom, matching the other apps in the Dock (measured there
+  2026-12-17: VS Code, Figma, Photoshop, Terminal). Icon Composer lightens a fill when it
+  renders it (a 1E1E1E fill renders as 282828), so the fill itself is darker. The system's own
+  dark tile (282828 to 131313) read lighter than those apps. draw.py's static dark tiles use
+  the rendered values directly. The system draws the tile shape; no tile in the layers.
 - a back group: the solid track (left arc and its half of the falling band, right arc and its
   half), with the falling band cut where the rising band crosses over it, and the fold
   crescents on top of the arcs;
@@ -32,6 +35,50 @@ LAYERS = {  # layer name: the piece names it holds, bottom to top
 }
 GROUPS = [["band", "segments"], ["folds", "solid-3", "solid-1"]]  # top group first, top layer first
 CUT = {"falling1", "falling3"}  # cut where the rising band passes over
+DARK_FILL = ("171717", "1A1A1A")  # renders as about 1E1E1E to 212121 (ictool, 2026-12-17)
+
+
+def dark_fill():
+    def c(h):
+        r, g, b = draw.rgb(h)
+        return f"extended-srgb:{r:.5f},{g:.5f},{b:.5f},1.00000"
+    return {"linear-gradient": [c(DARK_FILL[0]), c(DARK_FILL[1])],
+            "orientation": {"start": {"x": 0.5, "y": 0}, "stop": {"x": 0.5, "y": 1}}}
+
+
+def outside_knockout(pts, knock):
+    """The part of a falling band piece outside the knockout, as a plain polygon. Icon Composer
+    does not apply SVG clip paths (measured 2026-12-17: the cut was ignored and the band ran up
+    to the purple band), so the cut is done here. The piece leaves the knockout across one of
+    its long edges: keep the half-plane beyond the edge the piece reaches furthest past
+    (Sutherland-Hodgman against one line)."""
+    n = len(knock)
+    cx = sum(q[0] for q in knock) / n
+    cy = sum(q[1] for q in knock) / n
+    best = None
+    for i in range(n):
+        a, b = knock[i], knock[(i + 1) % n]
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        nx, ny = ey, -ex
+        if (cx - a[0]) * nx + (cy - a[1]) * ny > 0:
+            nx, ny = -nx, -ny  # point the normal out of the knockout
+        ln = (nx * nx + ny * ny) ** 0.5
+        nx, ny = nx / ln, ny / ln
+        d = lambda q, a=a, nx=nx, ny=ny: (q[0] - a[0]) * nx + (q[1] - a[1]) * ny
+        reach = max(d(q) for q in pts)
+        if best is None or reach > best[0]:
+            best = (reach, d)
+    d = best[1]
+    out = []
+    for i in range(len(pts)):
+        p0, p1 = pts[i], pts[(i + 1) % len(pts)]
+        d0, d1 = d(p0), d(p1)
+        if d0 >= 0:
+            out.append(p0)
+        if (d0 >= 0) != (d1 >= 0):
+            s = d0 / (d0 - d1)
+            out.append((p0[0] + s * (p1[0] - p0[0]), p0[1] + s * (p1[1] - p0[1])))
+    return out
 
 
 def layer_svg(colors, mode, names):
@@ -40,8 +87,7 @@ def layer_svg(colors, mode, names):
     l0 = ((draw.RISE[0][0] + draw.RISE[3][0]) / 2, (draw.RISE[0][1] + draw.RISE[3][1]) / 2)
     l1 = ((draw.RISE[1][0] + draw.RISE[2][0]) / 2, (draw.RISE[1][1] + draw.RISE[2][1]) / 2)
     defs = [draw.grad("purple", l0, l1, col["purple"], col["purple_up"])]
-    knock = draw.path(next(p for n, p, k in draw.pieces() if n == "knockout"))
-    defs.append(f'  <clipPath id="cut"><path clip-rule="evenodd" d="M-2000 -2000 H3000 V3000 H-2000 Z {knock}"/></clipPath>')
+    knock = next(p for n, p, k in draw.pieces() if n == "knockout")
     body = []
     for name, pts, key in draw.pieces():
         if name not in names: continue
@@ -51,8 +97,9 @@ def layer_svg(colors, mode, names):
             a, b = (col["lseg_far"], col["lseg_near"]) if side == "lseg" else (col["rseg_far"], col["rseg_near"])
             fill = "#" + draw.step(a, b, i / 5)
         else: fill = "#" + col[key]
-        clip = ' clip-path="url(#cut)"' if name in CUT else ""
-        body.append(f'  <path d="{draw.path(pts)}" fill="{fill}"{clip}/>')
+        if name in CUT:
+            pts = outside_knockout(pts, knock)
+        body.append(f'  <path d="{draw.path(pts)}" fill="{fill}"/>')
     if "edges" in names:
         for a, b in ((draw.RISE[0], draw.RISE[1]), (draw.RISE[2], draw.RISE[3])):
             body.append(f'  <path d="{draw.path(draw.edge_strip(a, b, draw.EDGE_W))}" fill="#{col["edge"]}"/>')
@@ -88,6 +135,7 @@ def document(sid, names):
         groups.append({"layers": layers, "shadow": {"kind": "neutral", "opacity": 0.5},
                        "translucency": {"enabled": False, "value": 0.5}})
     doc = {
+        "fill-specializations": [{"appearance": "dark", "value": dark_fill()}],
         "groups": groups,
         "supported-platforms": {"squares": ["macOS"]},
     }

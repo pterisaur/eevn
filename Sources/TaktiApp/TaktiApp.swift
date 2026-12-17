@@ -64,7 +64,7 @@ struct TaktiApp: App {
 /// left, filled clockwise from the top: full behind, 67% on pace, 33% ahead and 15% far ahead, the rest pale tint. Out
 /// of budget the gauge is an empty pale ring; the Claude logo and none never change. Drawn as a template
 /// image (macOS gives it the amount's color; "lit" is solid, the rest pale tint) or, in color mode,
-/// in the pace color. Before the first reading the mark is drawn at half strength.
+/// in the pace color. In black and white it is always full strength; in color mode it is half strength before the first reading.
 enum MenuBarImage {
     enum Glyph: String, CaseIterable {
         /// Three bars of rising height.
@@ -194,10 +194,14 @@ enum MenuBarImage {
     static func render(_ st: Status, settings s: TaktiCore.Settings, dark: Bool) -> NSImage {
         let g = glyph(s)
         let state = markState(st)
-        let strength: CGFloat = st.reading == nil ? 0.5 : 1
+        // Black and white: a template at full strength, always, so macOS tints it like the other
+        // menu bar icons and the amount (white on dark, black on light). Only unlit parts use the
+        // pale tint. No dimming without a reading: the "–" already says that, and a half-strength
+        // mark read as faded next to the system icons (the owner, 2026-12-17).
         guard MenuBarMarkState.usesPaletteColors(s.menuBarColor) else {
-            return image(g, state, tint: NSColor.black.withAlphaComponent(strength), template: true)
+            return image(g, state, tint: .black, template: true)
         }
+        let strength: CGFloat = st.reading == nil ? 0.5 : 1
         let text = dark ? NSColor.white : NSColor.black
         let tint = NSColor(s.scheme.pace(paceFor(state), dark: dark)).withAlphaComponent(strength)
         return image(g, state, tint: tint, paleInk: text.withAlphaComponent(dark ? 1 : 0.85), template: false)
