@@ -10,12 +10,12 @@ Takti is an unofficial project. It is not made by, affiliated with or endorsed b
 
 This is a beta. Expect rough edges, and please report what you find.
 
-**What it is.** Takti sits in the menu bar and shows how much of today's share of your team's monthly Claude spend cap is left, and whether the month is behind, on or ahead of pace. It counts only workdays, so weekends, holidays and your days off don't throw the pace off.
+**What it is.** Takti sits in the menu bar and shows how much of today's share of your own monthly Claude spend cap is left, and whether the month is behind, on or ahead of pace. It counts only workdays, so weekends, holidays and your days off don't throw the pace off.
 
 **What you need**
 
 - A Mac with Apple silicon running macOS 14 (Sonoma) or later.
-- Claude Code installed and signed in on that Mac, with a Claude Enterprise account whose plan has a monthly spend cap. Without a cap, Takti has nothing to pace and shows "–".
+- Claude Code installed and signed in on that Mac, with a Claude Enterprise account that has a monthly spend cap on your own usage. Without a cap, Takti has nothing to pace and shows "–".
 
 **Install**
 
