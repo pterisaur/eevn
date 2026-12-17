@@ -130,6 +130,15 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(ChatLine.monthCell(ratio: 1.25), "\u{1F7E6}")
         XCTAssertEqual(ChatLine.monthCell(ratio: 1.49), "\u{1F7E6}")
         XCTAssertEqual(ChatLine.monthCell(ratio: 1.5), "\u{1F7E5}")
+        // Month row: at most 10 cells plus the pace mark, every cell a full-size square (two
+        // columns), used-up days included.
+        let (far, _) = bpState("far")
+        let month = ChatLine.build(plan: far, words: words(far), pastSpends: [], stale: false, ageMinutes: 1).row!
+        let mcells = Array(month.dropFirst("Month  ".count)).map(String.init).filter { $0 != "|" }
+        XCTAssertLessThanOrEqual(mcells.count, ChatLine.monthCells)
+        XCTAssertTrue(mcells.contains("\u{1F533}"))
+        XCTAssertFalse(month.contains("\u{25AB}"))
+        for c in mcells { XCTAssertEqual(ChatLine.columns(c), 2, c) }
     }
 
     func testPaceColorsAreTheOwnersDefaultFills() {

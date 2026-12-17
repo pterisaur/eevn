@@ -38,7 +38,10 @@ public enum ChatLine {
     /// The chat form of `gap`: two no-break spaces, which Markdown keeps.
     public static let chatGap = "\u{00A0}\u{00A0}"
     static let white = "\u{2B1C}"
-    static let usedUp = "\u{25AB}"
+    /// A day the overspend took off the end of the month: a full-size square (same width as
+    /// the others, the owner, 2026-12-17) with a dark center, so it reads as gone next to the
+    /// unspent white on light and dark. The earlier small square was a fraction of the size.
+    static let usedUp = "\u{1F533}"
 
     /// Month row cell for a day's spend against the share: blue unless the day ran far ahead
     /// (1.5x the share or more), which is red. No middle color in emoji.
