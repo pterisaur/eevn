@@ -224,6 +224,49 @@ public enum SettingsControl {
                            return "no-work-days file set to \((path as NSString).lastPathComponent)"
                        }
                    }),
+        // Appearance. The change log shows in the app's Changes tab, where no color or shape
+        // name may appear, so these descriptions name only the setting.
+        SettingKey(name: "palette", values: "a palette id (\(Palette.schemes.map(\.id).joined(separator: ", "))), or default",
+                   get: { s, _ in s.scheme.id },
+                   set: { s, v, _ in
+                       let raw = v.lowercased()
+                       if raw == "default" { s.palette = nil; return "palette set to the default" }
+                       let id = Palette.schemeAliases[raw] ?? raw
+                       guard Palette.schemes.contains(where: { $0.id == id }) else {
+                           throw FetchError("No palette called \(v). Palettes: \(Palette.schemes.map(\.id).joined(separator: ", ")).")
+                       }
+                       s.palette = id
+                       return "palette changed"
+                   }),
+        SettingKey(name: "app-icon", values: "match (the palette), or an icon id like blue-purple-red-light or blue-purple-red-dark",
+                   get: { s, _ in AppIconChoice.chosen(s.appIcon)?.id ?? AppIconChoice.match },
+                   set: { s, v, _ in
+                       if v.lowercased() == AppIconChoice.match || v.lowercased() == "default" { s.appIcon = nil; return "app icon set to match the palette" }
+                       guard let c = AppIconChoice.chosen(v.lowercased()) else {
+                           throw FetchError("No icon called \(v). Use match, or a palette id followed by -light or -dark.")
+                       }
+                       s.appIcon = c.id
+                       return "app icon changed"
+                   }),
+        SettingKey(name: "menu-bar-shape", values: MenuBarMarkState.shapeNames.joined(separator: ", "),
+                   get: { s, _ in MenuBarMarkState.shapeName(setting: s.menuBarMark, legacy: nil) },
+                   set: { s, v, _ in
+                       let n = MenuBarMarkState.shapeName(saved: v.lowercased())
+                       guard n == v.lowercased() || v.lowercased() == "metronome" else {
+                           throw FetchError("Use one of: \(MenuBarMarkState.shapeNames.joined(separator: ", ")).")
+                       }
+                       s.menuBarMark = n
+                       return "menu bar shape changed"
+                   }),
+        SettingKey(name: "menu-bar-color", values: "palette or mono (black and white)",
+                   get: { s, _ in MenuBarMarkState.usesPaletteColors(s.menuBarColor) ? "palette" : "mono" },
+                   set: { s, v, _ in
+                       switch v.lowercased() {
+                       case "palette", "color", "default": s.menuBarColor = "palette"; return "menu bar icon in palette colors"
+                       case "mono", "black and white", "bw": s.menuBarColor = "mono"; return "menu bar icon in black and white"
+                       default: throw FetchError("Use palette or mono.")
+                       }
+                   }),
     ]
 
     public static func key(_ name: String) -> SettingKey? {

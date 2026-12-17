@@ -127,25 +127,25 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertFalse(ChatLine.monthView(on))
         XCTAssertTrue(ChatLine.monthView(bpState("far").0))
         XCTAssertEqual(ChatLine.monthCell(ratio: 0.74), "\u{1F7E6}")
-        XCTAssertEqual(ChatLine.monthCell(ratio: 1.25), "\u{1F7EA}")
-        XCTAssertEqual(ChatLine.monthCell(ratio: 1.49), "\u{1F7EA}")
+        XCTAssertEqual(ChatLine.monthCell(ratio: 1.25), "\u{1F7E6}")
+        XCTAssertEqual(ChatLine.monthCell(ratio: 1.49), "\u{1F7E6}")
         XCTAssertEqual(ChatLine.monthCell(ratio: 1.5), "\u{1F7E5}")
     }
 
-    func testPaceColorsAreBPlusVibrant() {
-        XCTAssertEqual(Palette.pace(.behind, dark: false).hex, "#1E5BD8")
-        XCTAssertEqual(Palette.pace(.onPace, dark: false).hex, "#7A68A6")
+    func testPaceColorsAreTheOwnersDefaultFills() {
+        XCTAssertEqual(Palette.pace(.behind, dark: false).hex, "#337DFD")
+        XCTAssertEqual(Palette.pace(.onPace, dark: false).hex, "#AC51FB")
         XCTAssertEqual(Palette.pace(.farAhead, dark: false).hex, "#C2184A")
-        XCTAssertEqual(Palette.pace(.behind, dark: true).hex, "#6FA0FF")
-        XCTAssertEqual(Palette.pace(.onPace, dark: true).hex, "#BBA2DE")
+        XCTAssertEqual(Palette.pace(.behind, dark: true).hex, "#54A2FF")
+        XCTAssertEqual(Palette.pace(.onPace, dark: true).hex, "#C280FF")
         XCTAssertEqual(Palette.pace(.farAhead, dark: true).hex, "#FF5C7C")
         XCTAssertEqual(Palette.unspent(dark: false).hex, "#DCDDE2")
         XCTAssertEqual(Palette.unspent(dark: true).hex, "#3C3E46")
-        // A bar on the even-share line is neutral; the comp's 17.5 pt past day is #7368AB.
-        XCTAssertEqual(Palette.bar(height: 19.2, line: 19.2, dark: false).hex, "#7A68A6")
+        // A bar on the even-share line is neutral; a 17.5 pt day just under it blends toward blue.
+        XCTAssertEqual(Palette.bar(height: 19.2, line: 19.2, dark: false).hex, "#AC51FB")
         XCTAssertEqual(Palette.bar(height: 48, line: 19.2, dark: false).hex, "#C2184A")
-        XCTAssertEqual(Palette.bar(height: 2, line: 19.2, dark: false).hex, "#1E5BD8")
-        XCTAssertEqual(Palette.bar(height: 17.5, line: 19.2, dark: false).hex, "#7368AB")
+        XCTAssertEqual(Palette.bar(height: 2, line: 19.2, dark: false).hex, "#337DFD")
+        XCTAssertEqual(Palette.bar(height: 17.5, line: 19.2, dark: false), Palette.mix(Palette.ends(dark: false).neutral, Palette.ends(dark: false).blue, 1.7 / 17.2))
         let darkEnds = Palette.ends(dark: true)
         XCTAssertEqual(Palette.bar(height: 26.6, line: 19.2, dark: true),
                        Palette.mix(darkEnds.neutral, darkEnds.crimson, 7.4 / 9.6))
@@ -167,7 +167,8 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(Palette.bar(height: 48, line: 19.2, dark: true).hex, "#FF5C7C")
     }
 
-    /// Every bar color, at any height, keeps about 3.5:1 or better against the unspent gray.
+    /// Bar contrast against the unspent gray, measured and recorded, not tuned: the fills are the
+    /// owner's approved picks (2026-12-16), so a value under 3:1 is her choice.
     func testEveryBarColorContrastsWithUnspent() {
         func lum(_ c: RGB) -> Double {
             func ch(_ v: Int) -> Double { let x = Double(v) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
@@ -179,9 +180,8 @@ final class ChatAndDisplayTests: XCTestCase {
             let all = stride(from: 2.0, through: 48.0, by: 0.1).map { ($0, ratio(Palette.bar(height: $0, line: 19.2, dark: dark), bg)) }
             let worst = all.min { $0.1 < $1.1 }!
             print("contrast \(dark ? "dark" : "light"): worst \(String(format: "%.3f", worst.1)) at \(String(format: "%.1f", worst.0)) pt, \(Palette.bar(height: worst.0, line: 19.2, dark: dark).hex)")
-            // Measured 2026-12-15: 3.55 light (the neutral itself), 3.59 dark (full crimson); the same
-            // before and after full crimson moved to 1.5x, since the set of colors did not change.
-            XCTAssertGreaterThanOrEqual(worst.1, 3.54, dark ? "dark" : "light")
+            // Measured 2026-12-16 with the owner's fills: 2.81 light (the blue end), 3.59 dark (full red).
+            XCTAssertGreaterThanOrEqual(worst.1, dark ? 3.55 : 2.8, dark ? "dark" : "light")
         }
     }
 

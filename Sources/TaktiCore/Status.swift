@@ -179,7 +179,7 @@ public enum StatusBuilder {
         if r.source == "snapshot" { display.reading += " \u{2022} CodexBar" }
         let pastSpends = series.filter { $0.date < clock.date && workdays.contains($0.date) }.map(\.dollars)
         let chat = ChatLine.build(plan: p, words: words, pastSpends: pastSpends, stale: stale,
-                                  ageMinutes: Int(now.timeIntervalSince(r.takenAt) / 60))
+                                  ageMinutes: Int(now.timeIntervalSince(r.takenAt) / 60), scheme: settings.scheme)
 
         return Status(
             app: Brand.name, version: Brand.version, generatedAt: now, state: state, stale: stale,

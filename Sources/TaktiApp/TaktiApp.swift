@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel = PanelController(model: model)
         if let item = panel?.item { FirstLaunch.checkIconSoon(item, model: model) }
         PanelCheck.runIfRequested(self)
+        LaunchCheck.runIfRequested(model)
         // Notification permission is asked once the app is running (not while it starts),
         // and its answer, or the error, is logged and kept in status.json.
         Task { await model.requestNotificationPermission() }
@@ -56,81 +57,98 @@ struct TaktiApp: App {
     }
 }
 
-/// The menu bar item's icon: a small calm mark drawn as a template image, so macOS gives it
-/// the same adaptive color as the amount beside it (no pace tint in the menu bar), then a 4 pt
-/// gap before the amount. Before the first reading the mark is drawn at half strength. When
-/// the monthly cap is used up, a small crossed-out circle (SF Symbol "circle.slash"), also a
-/// template, with the same gap.
+/// The menu bar item's icon, then a 4 pt gap before the amount. Three choices: bars (the
+/// default when none is saved), gauge, or none. Bars and gauge show the pace: bars
+/// light 1 of 3 when ahead (far ahead too), 2 on pace, 3 behind and none when out of budget,
+/// the rest solid in a pale tint of the text color; the gauge's ring, like the bars, shows the headroom
+/// left, filled clockwise from the top: full behind, 67% on pace, 33% ahead and 15% far ahead, the rest pale tint. Out
+/// of budget the gauge is an empty pale ring; none never changes. Drawn as a template
+/// image (macOS gives it the amount's color; "lit" is solid, the rest pale tint) or, in color mode,
+/// in the pace color. Before the first reading the mark is drawn at half strength.
 enum MenuBarImage {
-    /// The candidate marks (none of them fire: the flame went with the old name).
-    enum Glyph: CaseIterable {
+    enum Glyph: String, CaseIterable {
         /// Three bars of rising height.
         case bars
-        /// A pace gauge: a half arc with a needle.
+        /// A ring gauge showing the headroom left (full behind, emptying as pace runs ahead).
         case gauge
-        /// A soft dot inside a ring.
-        case ringDot
-        /// A half-filled circle, like a quiet moon phase.
-        case halfMoon
+        /// No mark: the amount alone.
+        case none
 
         var name: String {
             switch self {
             case .bars: return "Bars"
             case .gauge: return "Gauge"
-            case .ringDot: return "Dot in ring"
-            case .halfMoon: return "Half moon"
+            case .none: return "None"
             }
         }
     }
 
-    /// The one switch: which mark the menu bar shows.
-    static let glyph: Glyph = .bars
+    /// What the bars and gauge show (TaktiCore, where it is tested).
+    typealias MarkState = MenuBarMarkState
+
+    static func markState(_ st: Status) -> MarkState { MarkState.of(st) }
+
+    /// The one switch: which mark the menu bar shows. Bars unless a choice was
+    /// saved, e.g. `defaults write com.pterisaur.takti menuBarMark bars` (or `gauge`, `none`).
+    static var glyph: Glyph {
+        Glyph(rawValue: MenuBarMarkState.shapeName(saved: Prefs.defaults.string(forKey: "menuBarMark"))) ?? .bars
+    }
 
     static let gap: CGFloat = 4
     static let size = NSSize(width: 11, height: 16)
+    /// The pale tint's strength: unlit bars and the gauge's unfilled ring.
+    static let paleAlpha = CGFloat(MenuBarMarkState.paleAlpha)
 
-    /// The mark in an 11 x 16 pt box with the gap after it. As a template (the menu bar) the
-    /// tint only sets the alpha; the glyph sheet passes a real color to compare options.
-    static func image(_ g: Glyph, tint: NSColor, template: Bool = false) -> NSImage {
-        let img = NSImage(size: NSSize(width: size.width + gap, height: size.height), flipped: true) { _ in
-            tint.setFill()
-            tint.setStroke()
+    static func width(_ g: Glyph) -> CGFloat {
+        switch g {
+        case .none: return 0
+        default: return size.width
+        }
+    }
+
+    /// The mark in a 16 pt tall box with the gap after it (an empty image for none). As a
+    /// template (the menu bar) the tint only sets the alpha; color mode and the glyph sheet
+    /// pass the pace color. Unlit parts are `paleInk` (the text color; default the tint) at
+    /// `paleAlpha`, so a pale sand or gold never vanishes on a light menu bar.
+    static func image(_ g: Glyph, _ state: MarkState = .onPace, tint: NSColor, paleInk: NSColor? = nil, template: Bool = false) -> NSImage {
+        if g == .none {
+            let img = NSImage(size: NSSize(width: 0, height: size.height))
+            img.isTemplate = template
+            return img
+        }
+        let base = paleInk ?? tint
+        let faint = base.withAlphaComponent(base.alphaComponent * paleAlpha)
+        let img = NSImage(size: NSSize(width: width(g) + gap, height: size.height), flipped: true) { _ in
             switch g {
             case .bars:
-                // 2.6 pt bars, 1.6 pt apart, 5, 8 and 11 pt tall on a shared baseline.
+                // 2.6 pt bars, 1.6 pt apart, 5, 8 and 11 pt tall on a shared baseline. Lit bars
+                // are the tint; the rest are solid pale tint, never outlines.
                 for (i, h) in [5.0, 8.0, 11.0].enumerated() {
                     let r = NSRect(x: 0.5 + Double(i) * 4.2, y: 13.5 - h, width: 2.6, height: h)
+                    (i < state.litBars ? tint : faint).setFill()
                     NSBezierPath(roundedRect: r, xRadius: 0.8, yRadius: 0.8).fill()
                 }
             case .gauge:
-                let c = NSPoint(x: 5.5, y: 11)
-                let arc = NSBezierPath()
-                arc.appendArc(withCenter: c, radius: 4.8, startAngle: 180, endAngle: 360, clockwise: false)
-                arc.lineWidth = 1.5
-                arc.lineCapStyle = .round
-                arc.stroke()
-                let a = -50.0 * Double.pi / 180
-                let needle = NSBezierPath()
-                needle.move(to: c)
-                needle.line(to: NSPoint(x: c.x + 4.0 * cos(a), y: c.y + 4.0 * sin(a)))
-                needle.lineWidth = 1.5
-                needle.lineCapStyle = .round
-                needle.stroke()
-                NSBezierPath(ovalIn: NSRect(x: c.x - 1.3, y: c.y - 1.3, width: 2.6, height: 2.6)).fill()
-            case .ringDot:
-                let ring = NSBezierPath(ovalIn: NSRect(x: 0.75, y: 3.25, width: 9.5, height: 9.5))
-                ring.lineWidth = 1.4
+                // An 11 pt ring (2.2 pt band) on the bars' 13.5 pt baseline. The filled share runs
+                // clockwise from the top in the tint; the rest is solid pale tint, never an
+                // outline. Solid, not segmented: at 1x the segment gaps fall under a pixel.
+                let lw = 2.2, r = (11 - lw) / 2
+                let c = NSPoint(x: size.width / 2, y: 13.5 - 5.5)
+                let ring = NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+                ring.lineWidth = lw
+                faint.setStroke()
                 ring.stroke()
-                NSBezierPath(ovalIn: NSRect(x: 3.25, y: 5.75, width: 4.5, height: 4.5)).fill()
-            case .halfMoon:
-                let r = NSRect(x: 0.75, y: 3.25, width: 9.5, height: 9.5)
-                let ring = NSBezierPath(ovalIn: r)
-                ring.lineWidth = 1.4
-                ring.stroke()
-                let half = NSBezierPath()
-                half.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY), radius: r.width / 2, startAngle: 90, endAngle: 270, clockwise: false)
-                half.close()
-                half.fill()
+                if state.ringFill > 0 {
+                    // Flipped view: -90 is the top, and increasing angles run clockwise.
+                    let arc = NSBezierPath()
+                    arc.appendArc(withCenter: c, radius: r, startAngle: -90, endAngle: -90 + 360 * state.ringFill, clockwise: false)
+                    arc.lineWidth = lw
+                    arc.lineCapStyle = .butt
+                    tint.setStroke()
+                    arc.stroke()
+                }
+            case .none:
+                break
             }
             return true
         }
@@ -138,22 +156,34 @@ enum MenuBarImage {
         return img
     }
 
-    /// The crossed-out circle for a used-up cap, as a template with the 4 pt gap.
-    static func capUsedImage() -> NSImage {
-        let mark = NSImage(systemSymbolName: "circle.slash", accessibilityDescription: "cap used up")?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold)) ?? NSImage(size: NSSize(width: 11, height: 11))
-        let img = NSImage(size: NSSize(width: mark.size.width + gap, height: size.height), flipped: false) { _ in
-            mark.draw(in: NSRect(x: 0, y: (size.height - mark.size.height) / 2, width: mark.size.width, height: mark.size.height))
-            return true
-        }
-        img.isTemplate = true
-        return img
+    /// The shape for the settings: Settings > Appearance, else the older `menuBarMark` default.
+    static func glyph(_ s: TaktiCore.Settings) -> Glyph {
+        Glyph(rawValue: MenuBarMarkState.shapeName(setting: s.menuBarMark, legacy: Prefs.defaults.string(forKey: "menuBarMark"))) ?? .bars
     }
 
-    /// The menu bar mark: always a template image, never pace-tinted.
-    static func render(_ st: Status) -> NSImage {
-        if st.plan?.capUsedUp == true { return capUsedImage() }
-        return image(glyph, tint: NSColor.black.withAlphaComponent(st.reading == nil ? 0.5 : 1), template: true)
+    /// The pace color the mark takes in color mode (out of budget: far ahead).
+    static func paceFor(_ state: MarkState) -> PaceState {
+        switch state {
+        case .behind: return .behind
+        case .onPace: return .onPace
+        case .ahead: return .ahead
+        case .farAhead, .out: return .farAhead
+        }
+    }
+
+    /// The menu bar mark: a template image in black and white (macOS colors it like the amount),
+    /// or in color mode the palette's pace color with unlit parts a pale tint of the menu bar's
+    /// text color (white on a dark menu bar, black on a light one).
+    static func render(_ st: Status, settings s: TaktiCore.Settings, dark: Bool) -> NSImage {
+        let g = glyph(s)
+        let state = markState(st)
+        let strength: CGFloat = st.reading == nil ? 0.5 : 1
+        guard MenuBarMarkState.usesPaletteColors(s.menuBarColor) else {
+            return image(g, state, tint: NSColor.black.withAlphaComponent(strength), template: true)
+        }
+        let text = dark ? NSColor.white : NSColor.black
+        let tint = NSColor(s.scheme.pace(paceFor(state), dark: dark)).withAlphaComponent(strength)
+        return image(g, state, tint: tint, paleInk: text.withAlphaComponent(dark ? 1 : 0.85), template: false)
     }
 
     static func accessibility(_ st: Status) -> String {

@@ -44,13 +44,19 @@ struct Theme {
     var buttonFill: Color { dark ? Color(hex: 0x3A3A3C) : Color.white }
     var buttonStroke: Color { dark ? Color.white.opacity(0.10) : Color.black.opacity(0.10) }
 
-    func pace(_ s: PaceState) -> Color { Color(Palette.pace(s, dark: dark)) }
+    /// The chosen palette (Settings > Appearance), set by AppModel whenever the settings load.
+    @MainActor static var palette: PaletteScheme = Palette.scheme(nil)
+    var palette: PaletteScheme { MainActor.assumeIsolated { Theme.palette } }
 
-    func bar(height: Double, line: Double) -> Color { Color(Palette.bar(height: height, line: line, dark: dark)) }
+    func pace(_ s: PaceState) -> Color { Color(palette.pace(s, dark: dark)) }
+    /// Pace words: the pace color brought to 4.5:1 on the popover.
+    func paceText(_ s: PaceState) -> Color { Color(palette.paceText(s, dark: dark)) }
 
-    /// The legend strip: blue under, neutral on share, crimson over.
+    func bar(height: Double, line: Double) -> Color { Color(palette.bar(height: height, line: line, dark: dark)) }
+
+    /// The legend strip: under, middle on share, over.
     var spectrum: LinearGradient {
-        let e = Palette.ends(dark: dark)
+        let e = palette.ends(dark: dark)
         let steps = (0...12).map { i -> Gradient.Stop in
             let u = Double(i) / 12
             let c = u < 0.5 ? Palette.mix(e.blue, e.neutral, u * 2) : Palette.mix(e.neutral, e.crimson, (u - 0.5) * 2)

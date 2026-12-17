@@ -4,8 +4,8 @@ import PaceCore
 import SwiftUI
 
 /// Test aid: with TAKTI_SMOKE=1 and TAKTI_GLYPHSHEET=<png>, draw every menu bar mark next
-/// to "$217" on a menu bar strip, light and dark, at 1x and 2x, plus each mark in the four
-/// pace colors, on one sheet; then quit.
+/// to the amount in each state (behind, on pace, ahead, far ahead, out of budget), in color
+/// and black and white, light and dark, at 1x and 2x, on one sheet; then quit.
 @MainActor
 enum GlyphSheet {
     static func runIfRequested() -> Bool {
@@ -47,9 +47,9 @@ enum GlyphSheet {
             ("Warm wallpaper tint", NSColor(srgbRed: 0.98, green: 0.80, blue: 0.62, alpha: 1), NSColor(srgbRed: 0.95, green: 0.68, blue: 0.70, alpha: 1), NSColor(white: 0, alpha: 0.85)),
         ]
         let states: [(String, NSImage, String)] = [
-            ("On pace", MenuBarImage.image(MenuBarImage.glyph, tint: .black, template: true), "$217"),
-            ("Before the first reading", MenuBarImage.image(MenuBarImage.glyph, tint: NSColor.black.withAlphaComponent(0.5), template: true), "$0"),
-            ("Cap used up", MenuBarImage.capUsedImage(), "$1,000"),
+            ("On pace", MenuBarImage.image(MenuBarImage.glyph, .onPace, tint: .black, template: true), "$217"),
+            ("Before the first reading", MenuBarImage.image(MenuBarImage.glyph, .onPace, tint: NSColor.black.withAlphaComponent(0.5), template: true), "$0"),
+            ("Out of budget", MenuBarImage.image(MenuBarImage.glyph, .out, tint: .black, template: true), "$0"),
         ]
         let cellW: CGFloat = 110, cellH: CGFloat = 24, scale: CGFloat = 2, labelW: CGFloat = 170, pad: CGFloat = 16, top: CGFloat = 34
         let W = labelW + (cellW * scale + pad) * CGFloat(states.count) + pad
@@ -92,7 +92,9 @@ enum GlyphSheet {
     }
 
     /// One menu bar item: mark, then the amount as the system draws a status item title.
-    static func item(_ g: MenuBarImage.Glyph, _ state: PaceState, dark: Bool, scale: CGFloat) -> NSBitmapImageRep {
+    /// `color` draws the mark in the default palette's pace color (out of budget: the far ahead
+    /// color); otherwise black and white, the text color, as the template image shows.
+    static func item(_ g: MenuBarImage.Glyph, _ state: MenuBarImage.MarkState, color: Bool, dark: Bool, scale: CGFloat) -> NSBitmapImageRep {
         let w: CGFloat = 70, h: CGFloat = 24
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w * scale), pixelsHigh: Int(h * scale),
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -102,11 +104,21 @@ enum GlyphSheet {
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         (dark ? NSColor(srgbRed: 0.17, green: 0.17, blue: 0.18, alpha: 1) : NSColor(srgbRed: 0.89, green: 0.89, blue: 0.89, alpha: 1)).setFill()
         NSRect(x: 0, y: 0, width: w, height: h).fill()
-        let img = MenuBarImage.image(g, tint: NSColor(Palette.pace(state, dark: dark)))
+        let textColor = dark ? NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1) : NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+        let pace: PaceState = {
+            switch state {
+            case .behind: return .behind
+            case .onPace: return .onPace
+            case .ahead: return .ahead
+            case .farAhead, .out: return .farAhead
+            }
+        }()
+        let tint = color ? NSColor(Theme.palette.pace(pace, dark: dark)) : textColor
+        // Unlit parts are a pale tint of the text color, in color mode too.
+        let img = MenuBarImage.image(g, state, tint: tint, paleInk: textColor)
         img.draw(in: NSRect(x: 8, y: (h - img.size.height) / 2, width: img.size.width, height: img.size.height))
-        let text = NSAttributedString(string: "$217", attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
-            .foregroundColor: dark ? NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1) : NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1),
+        let text = NSAttributedString(string: state == .out ? "$0" : "$217", attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular), .foregroundColor: textColor,
         ])
         let ts = text.size()
         text.draw(at: NSPoint(x: 8 + img.size.width, y: (h - ts.height) / 2))
@@ -114,41 +126,43 @@ enum GlyphSheet {
         return rep
     }
 
+    /// Rows: each mark in color and black and white, light and dark. Columns: the five states,
+    /// each at 1x and 2x.
     static func write(to path: String) {
         let glyphs = MenuBarImage.Glyph.allCases
-        let states: [PaceState] = [.behind, .onPace, .ahead, .farAhead]
-        // Columns: light 1x, light 2x, dark 1x, dark 2x, then the four pace colors at 2x (light).
-        let colW: [CGFloat] = [70, 140, 70, 140, 140, 140, 140, 140]
-        let rowH: CGFloat = 60, labelW: CGFloat = 120, pad: CGFloat = 14, top: CGFloat = 36
-        let W = labelW + colW.reduce(0, +) + pad * CGFloat(colW.count + 1)
-        let H = top + rowH * CGFloat(glyphs.count) + pad
+        let states = MenuBarImage.MarkState.allCases
+        let variants: [(String, Bool, Bool)] = [("Color, light", true, false), ("Color, dark", true, true),
+                                                ("B/W, light", false, false), ("B/W, dark", false, true)]
+        let colW: [CGFloat] = [70, 140], rowH: CGFloat = 56, labelW: CGFloat = 200, pad: CGFloat = 12, top: CGFloat = 40
+        let stateW = colW.reduce(0, +) + pad * 2
+        let W = labelW + stateW * CGFloat(states.count) + pad
+        let H = top + rowH * CGFloat(glyphs.count * variants.count) + pad * CGFloat(glyphs.count) + pad
         let sheet = NSImage(size: NSSize(width: W, height: H), flipped: true) { _ in
             NSColor.white.setFill()
             NSRect(x: 0, y: 0, width: W, height: H).fill()
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.darkGray]
-            let heads = ["Light 1x", "Light 2x", "Dark 1x", "Dark 2x", "Behind 2x", "On pace 2x", "Ahead 2x", "Far ahead 2x"]
-            var x = labelW + pad
-            for (i, hd) in heads.enumerated() {
-                NSAttributedString(string: hd, attributes: attrs).draw(at: NSPoint(x: x, y: 12))
-                x += colW[i] + pad
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.darkGray]
+            for (i, st) in states.enumerated() {
+                NSAttributedString(string: "\(st.name)  (1x, 2x)", attributes: attrs).draw(at: NSPoint(x: labelW + CGFloat(i) * stateW, y: 14))
             }
-            for (r, g) in glyphs.enumerated() {
-                let y = top + CGFloat(r) * rowH
-                let label = g == MenuBarImage.glyph ? "\(g.name) (default)" : g.name
-                NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)])
-                    .draw(at: NSPoint(x: pad, y: y + 18))
-                let cells: [NSBitmapImageRep] = [
-                    item(g, .onPace, dark: false, scale: 1), item(g, .onPace, dark: false, scale: 2),
-                    item(g, .onPace, dark: true, scale: 1), item(g, .onPace, dark: true, scale: 2),
-                ] + states.map { item(g, $0, dark: false, scale: 2) }
-                var cx = labelW + pad
-                for (i, rep) in cells.enumerated() {
-                    // Drawn pixel for pixel: a 1x item is 70 x 24, a 2x item 140 x 48.
-                    let px = NSSize(width: CGFloat(rep.pixelsWide), height: CGFloat(rep.pixelsHigh))
-                    rep.draw(in: NSRect(x: cx, y: y + (rowH - px.height) / 2, width: px.width, height: px.height),
-                             from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none.rawValue])
-                    cx += colW[i] + pad
+            var y = top
+            for g in glyphs {
+                for v in variants {
+                    let label = (g == .bars ? "\(g.name) (default)" : g.name) + "  \(v.0)"
+                    NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)])
+                        .draw(at: NSPoint(x: pad, y: y + 18))
+                    for (i, st) in states.enumerated() {
+                        var cx = labelW + CGFloat(i) * stateW
+                        for (k, sc) in [CGFloat(1), 2].enumerated() {
+                            let rep = item(g, st, color: v.1, dark: v.2, scale: sc)
+                            let px = NSSize(width: CGFloat(rep.pixelsWide), height: CGFloat(rep.pixelsHigh))
+                            rep.draw(in: NSRect(x: cx, y: y + (rowH - px.height) / 2, width: px.width, height: px.height),
+                                     from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none.rawValue])
+                            cx += colW[k] + pad
+                        }
+                    }
+                    y += rowH
                 }
+                y += pad
             }
             return true
         }

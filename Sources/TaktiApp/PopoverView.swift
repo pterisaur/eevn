@@ -7,7 +7,7 @@ import SwiftUI
 struct PopoverView: View {
     @ObservedObject var model: AppModel
     @Environment(\.colorScheme) private var scheme
-    @AppStorage("loggedCostExpanded") private var loggedExpanded = false
+    @AppStorage("loggedCostExpanded", store: Prefs.defaults) private var loggedExpanded = false
     /// Test aid: open with this day's tooltip showing.
     /// Test aid: open with this bar hovered (snapshots of the hover state).
     var tipAt: Int? = nil
@@ -17,6 +17,7 @@ struct PopoverView: View {
     var d: Display { st.display }
     var t: Theme { Theme(scheme) }
     var paceColor: Color { t.pace(st.plan?.capUsedUp == true ? .farAhead : st.paceState) }
+    var paceTextColor: Color { t.paceText(st.plan?.capUsedUp == true ? .farAhead : st.paceState) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -67,7 +68,7 @@ struct PopoverView: View {
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(d.paceLines, id: \.self) { line in
-                    Text(line).font(.system(size: 13)).foregroundStyle(paceColor).frame(height: 16)
+                    Text(line).font(.system(size: 13)).foregroundStyle(paceTextColor).frame(height: 16)
                 }
                 ForEach(d.noteLines, id: \.self) { line in
                     Text(line).font(.system(size: 13)).foregroundStyle(t.secondary).frame(height: 16)
@@ -127,7 +128,7 @@ struct PopoverView: View {
             if hoverText == nil && d.captionUndo && !(st.plan?.autoRepace ?? false) {
                 Text(" \u{2022} ")
                 Button("Undo") { model.undoRepace() }
-                    .buttonStyle(HoverLinkStyle(color: t.pace(.onPace)))
+                    .buttonStyle(HoverLinkStyle(color: t.paceText(.onPace)))
                     .accessibilityLabel("Undo re-pace")
             }
         }

@@ -160,8 +160,14 @@ final class PanelController: NSObject {
     /// The same label MenuBarExtra drew: the template mark, then the amount in monospaced digits.
     func updateItem() {
         guard let b = item.button else { return }
-        b.image = model.menuImage
-        b.image?.isTemplate = true
+        // Template in black and white. Color mode draws for the menu bar's own appearance (it
+        // follows the wallpaper, not the app), so the pale parts match the bar's text color.
+        if MenuBarMarkState.usesPaletteColors(model.settings.menuBarColor) {
+            let dark = b.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            b.image = MenuBarImage.render(model.status, settings: model.settings, dark: dark)
+        } else {
+            b.image = model.menuImage
+        }
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
         b.attributedTitle = NSAttributedString(string: model.status.menuText, attributes: [.font: font])
         b.setAccessibilityLabel(model.menuAccessibility)

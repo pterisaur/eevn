@@ -28,10 +28,9 @@ public enum Palette {
         public let crimson: RGB
     }
 
-    public static func ends(dark: Bool) -> Ends {
-        dark ? Ends(blue: RGB(hex: "6FA0FF"), neutral: RGB(hex: "BBA2DE"), crimson: RGB(hex: "FF5C7C"))
-             : Ends(blue: RGB(hex: "1E5BD8"), neutral: RGB(hex: "7A68A6"), crimson: RGB(hex: "C2184A"))
-    }
+    /// The default palette's ends (blue, purple, red), the owner's fills (2026-12-16). A chosen
+    /// palette comes from `scheme(_:)`; `pace` and `bar` here are the default palette's.
+    public static func ends(dark: Bool) -> Ends { named("blue-purple-red", dark: dark) }
 
     /// Future days, empty days and the today bar's track.
     public static func unspent(dark: Bool) -> RGB { RGB(hex: dark ? "3C3E46" : "DCDDE2") }

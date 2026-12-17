@@ -17,10 +17,32 @@ struct SettingsView: View {
     }
 
     @State private var installMessage: String?
+    @State var section: SettingsSection
+
+    init(model: AppModel, section: SettingsSection = LaunchCheck.settingsSection) {
+        self.model = model
+        _section = State(initialValue: section)
+    }
 
     var body: some View {
-        ScrollView {
+        HStack(spacing: 0) {
+            SettingsSidebar(selection: $section)
+                .frame(width: 180)
+                .background(Color(hex: scheme == .dark ? 0x232323 : 0xEBEBEB))
+            Divider()
+            ScrollView { pane }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(hex: scheme == .dark ? 0x1E1E1E : 0xF5F5F5))
+        }
+        // Permission can change in System Settings while Takti runs.
+        .task { await model.checkNotificationPermission() }
+    }
+
+    /// The selected section's boxes.
+    var pane: some View {
             VStack(alignment: .leading, spacing: 24) {
+                switch section {
+                case .general:
                 if let n = model.hiddenIconNote {
                     Text(n).font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -53,6 +75,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                     }
                 }
+                case .workHours:
                 group("Work hours (\(Self.zoneName(s.timeZone)) time)") {
                     SettingRow("Start of workday", "Today\u{2019}s allowance starts burning at this time.") {
                         EntryField(text: Fmt.hour(s.hours.start), width: 84, parse: Self.parseHour) { v in setHour(\.start, "start", v) }
@@ -63,6 +86,7 @@ struct SettingsView: View {
                         stepper(s.hours.end, 0.5...24, 0.5) { setHour(\.end, "end", $0) }
                     }
                 }
+                case .pacing:
                 group("Pacing") {
                     SettingRow("Auto re-pace", "Re-paces once when turned on, then spreads what\u{2019}s left over the remaining workdays at the end of each day, or as soon as you go over today\u{2019}s budget. Hides the Re-pace button.") {
                         Toggle("", isOn: Binding(get: { s.autoRepace }, set: { on in
@@ -71,6 +95,7 @@ struct SettingsView: View {
                         .toggleStyle(CompSwitchStyle(name: "Auto re-pace"))
                     }
                 }
+                case .alerts:
                 group("Alerts") {
                     if let n = model.notificationState, !n.allowsAlerts {
                         // Why alerts are silent, with the way to fix it.
@@ -121,6 +146,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                case .cap:
                 group("Cap") {
                     SettingRow("Monthly cap fallback", "Used only when the account reports spend but not its limit.") {
                         EntryField(text: Money.short(s.capFallbackDollars), width: 84, parse: { Double($0.filter { $0.isNumber || $0 == "." }) }) { setCap($0) }
@@ -128,6 +154,7 @@ struct SettingsView: View {
                         stepper(s.capFallbackDollars, 100...10000, 50) { setCap($0) }
                     }
                 }
+                case .connection:
                 group("Connection") {
                     VStack(spacing: 6) {
                         ConnectionRow("Source", connection.source)
@@ -141,18 +168,18 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                 }
+                case .appearance:
+                AppearancePane(model: model)
+                }
                 if let e = model.lastActionError {
                     Text(e).foregroundStyle(.red).font(.caption).padding(.top, 8)
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
             .padding(.top, 20)
             .padding(.bottom, 24)
-            .frame(maxWidth: 700)
-            .frame(maxWidth: .infinity)
-        }
-        // Permission can change in System Settings while Takti runs.
-        .task { await model.checkNotificationPermission() }
+            .frame(minWidth: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {

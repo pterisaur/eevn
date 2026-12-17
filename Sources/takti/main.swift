@@ -373,7 +373,8 @@ case "line":
 case "statusline":
     let s = engine.status(write: false)
     if let p = s.plan {
-        print(ChatLine.statusLine(text: s.line, plan: p, pastSpends: pastSpends(s), dark: !light))
+        print(ChatLine.statusLine(text: s.line, plan: p, pastSpends: pastSpends(s), dark: !light,
+                                  scheme: engine.settingsStore.load().scheme))
     } else {
         print(s.line)
     }

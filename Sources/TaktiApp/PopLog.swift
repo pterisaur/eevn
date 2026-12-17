@@ -22,11 +22,11 @@ enum PopLog {
                     lines.append("status item: autosave \(item.autosaveName), visible \(item.isVisible)")
                 }
             }
-            for (k, v) in UserDefaults.standard.dictionaryRepresentation() where k.hasPrefix("NSStatusItem") {
+            for (k, v) in Prefs.defaults.dictionaryRepresentation() where k.hasPrefix("NSStatusItem") {
                 lines.append("default \(k) = \(v)")
             }
             write()
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             var panel: NSWindow?
             for _ in 0..<240 where panel == nil {
                 await UICheck.pause(0.25)
@@ -42,10 +42,10 @@ enum PopLog {
             }
             await UICheck.pause(1)
             measure("before expanding")
-            UserDefaults.standard.set(true, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(true, forKey: "loggedCostExpanded")
             await UICheck.pause(1.2)
             measure("after expanding")
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             await UICheck.pause(1.2)
             measure("after collapsing")
             UICheck.snap(pc, to: path + ".collapsed.png")

@@ -204,7 +204,9 @@ final class AppModel: ObservableObject {
 
     func renderMenu() {
         let dark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        menuImage = MenuBarImage.render(status)
+        Theme.palette = settings.scheme
+        menuImage = MenuBarImage.render(status, settings: settings, dark: dark)
+        AppIcon.apply(settings, dark: dark)
         menuAccessibility = MenuBarImage.accessibility(status)
     }
 

@@ -19,7 +19,7 @@ enum UICheck {
         guard let dir = Env.all["TAKTI_UICHECK"] else { return false }
         Task { @MainActor in
             model.recompute()
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             let hv = NSHostingView(rootView: PopoverView(model: model).fixedSize())
             let size = hv.fittingSize
             let w = KeyWindow(contentRect: CGRect(x: 200, y: 200, width: size.width, height: size.height),
@@ -99,11 +99,11 @@ enum UICheck {
                 rz.append("\(step): window top \(Int(w.frame.maxY)), window height \(Int(w.frame.height)), content height \(Int(fit)), blank below \(Int(w.frame.height - fit)), button top from window top \(Int(offset))")
             }
             measure("collapsed")
-            UserDefaults.standard.set(true, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(true, forKey: "loggedCostExpanded")
             await pause(0.6)
             measure("expanded")
             snap(hv, to: "\(dir)/expanded.png")
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             await pause(0.6)
             measure("collapsed again")
             // The same in the real menu bar panel: click the status item, then expand and
@@ -121,11 +121,11 @@ enum UICheck {
                         rz.append("live \(step): window top \(Int(pw.frame.maxY)), window height \(Int(pw.frame.height)), content height \(Int(fit)), blank below \(Int(pw.frame.height - fit)), button top from window top \(Int(offset))")
                     }
                     live("collapsed")
-                    UserDefaults.standard.set(true, forKey: "loggedCostExpanded")
+                    Prefs.defaults.set(true, forKey: "loggedCostExpanded")
                     await pause(0.8)
                     live("expanded")
                     snap(pc, to: "\(dir)/live-expanded.png")
-                    UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+                    Prefs.defaults.set(false, forKey: "loggedCostExpanded")
                     await pause(0.8)
                     live("collapsed again")
                     snap(pc, to: "\(dir)/live-collapsed.png")

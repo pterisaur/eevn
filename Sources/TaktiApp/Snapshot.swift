@@ -12,7 +12,7 @@ enum Snapshot {
         let tag = Env.all["TAKTI_SNAPSHOT_TAG"].map { "\($0)-" } ?? ""
         Task { @MainActor in
             model.recompute()
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             if let c = model.chart {
                 let w = NSHostingView(rootView: ChartLegend(model: c).content.fixedSize()).fittingSize.width
                 let note = "legend natural width \(Int(w.rounded())) of \(Int(DaysChart.width)) pt: \(w <= DaysChart.width ? "fits" : "TRUNCATES")\n"
@@ -24,9 +24,9 @@ enum Snapshot {
                 host(MenuBarPreview(model: model), width: 200, dark: dark, to: "\(dir)/\(tag)menubar-\(mode).png")
             }
             host(PopoverView(model: model, tipAt: 5).fixedSize(), width: 340, dark: false, to: "\(dir)/\(tag)popover-tooltip-light.png")
-            UserDefaults.standard.set(true, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(true, forKey: "loggedCostExpanded")
             host(PopoverView(model: model).fixedSize(), width: 340, dark: false, to: "\(dir)/\(tag)popover-logged-light.png")
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             if Env.all["TAKTI_SNAPSHOT_TIPS"] == "1" {
                 // Hovered bars: first and last day, the tallest day, a day off, today.
                 let pts = model.series
@@ -74,7 +74,7 @@ enum Snapshot {
                     host(PopoverView(model: model).fixedSize(), width: 340, dark: dark, to: "\(dir)/\(tag)hover-popover-\(mode).png")
                     host(DaysOffView(model: model, selected: "2026-12-25", rangeFrom: nil, rangeTo: nil, rangeHalf: false),
                          width: 1130, height: 600, dark: dark, to: "\(dir)/\(tag)hover-daysoff-\(mode).png")
-                    host(SettingsView(model: model), width: 700, height: 500, dark: dark, to: "\(dir)/\(tag)hover-settings-\(mode).png")
+                    host(SettingsView(model: model), width: 900, height: 500, dark: dark, to: "\(dir)/\(tag)hover-settings-\(mode).png")
                 }
                 NSApp.terminate(nil)
                 return
@@ -83,7 +83,10 @@ enum Snapshot {
                 for dark in [false, true] {
                     let mode = dark ? "dark" : "light"
                     host(MonthView(model: model).content.padding(16), width: 820, height: 720, dark: dark, to: "\(dir)/\(tag)month-\(mode).png")
-                    host(SettingsView(model: model), width: 700, height: 940, dark: dark, to: "\(dir)/\(tag)settings-\(mode).png")
+                    for sec in SettingsSection.allCases {
+                        host(SettingsView(model: model, section: sec), width: 900, height: sec == .appearance ? 1000 : 600, dark: dark,
+                             to: "\(dir)/\(tag)settings-\(sec.rawValue)-\(mode).png")
+                    }
                 }
                 // The whole Details window at its minimum width and a wide one (x-axis labels).
                 for (name, w) in [("min", 1000.0), ("wide", 1600.0)] {
@@ -179,8 +182,8 @@ struct MenuBarPreview: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Image(nsImage: MenuBarImage.render(model.status))
-                .renderingMode(.template)
+            Image(nsImage: MenuBarImage.render(model.status, settings: model.settings, dark: scheme == .dark))
+                .renderingMode(MenuBarMarkState.usesPaletteColors(model.settings.menuBarColor) ? .original : .template)
                 .foregroundStyle(Color(nsColor: .labelColor))
             Text(model.status.menuText).monospacedDigit()
                 .font(.system(size: 13))

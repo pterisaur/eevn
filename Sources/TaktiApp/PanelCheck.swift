@@ -47,10 +47,10 @@ enum PanelCheck {
             let others = NSRunningApplication.runningApplications(withBundleIdentifier: Brand.bundleID)
                 .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
             if !others.isEmpty { note("another \(Brand.name) is running (pid \(others.map { String($0.processIdentifier) }.joined(separator: ", "))); checking this copy only") }
-            let expandedBefore = UserDefaults.standard.object(forKey: "loggedCostExpanded")
+            let expandedBefore = Prefs.defaults.object(forKey: "loggedCostExpanded")
             func restore() {
-                if let v = expandedBefore { UserDefaults.standard.set(v, forKey: "loggedCostExpanded") }
-                else { UserDefaults.standard.removeObject(forKey: "loggedCostExpanded") }
+                if let v = expandedBefore { Prefs.defaults.set(v, forKey: "loggedCostExpanded") }
+                else { Prefs.defaults.removeObject(forKey: "loggedCostExpanded") }
             }
 
             await UICheck.pause(1.5)
@@ -65,7 +65,7 @@ enum PanelCheck {
                 note("empty test home: wrote a fixture reading ($480 of $1,000)")
             }
             d.model.recompute()
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             // SwiftUI builds its accessibility tree for an active app (or for VoiceOver).
             NSApp.activate(ignoringOtherApps: true)
             await UICheck.pause(0.5)
@@ -114,11 +114,11 @@ enum PanelCheck {
 
             // Resize in place.
             let top = p.frame.maxY, h0 = p.clip.frame.height
-            UserDefaults.standard.set(true, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(true, forKey: "loggedCostExpanded")
             await UICheck.pause(1)
             let h1 = p.clip.frame.height
             check(h1 > h0 + 20 && abs(p.frame.maxY - top) < 0.5, "resize: Logged cost expands \(Int(h0)) to \(Int(h1)) pt, top edge kept")
-            UserDefaults.standard.set(false, forKey: "loggedCostExpanded")
+            Prefs.defaults.set(false, forKey: "loggedCostExpanded")
             await UICheck.pause(1)
             check(abs(p.clip.frame.height - h0) < 0.5 && abs(p.frame.maxY - top) < 0.5, "resize: collapses back to \(Int(p.clip.frame.height)) pt, top edge kept")
 

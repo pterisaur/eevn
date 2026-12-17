@@ -1,0 +1,139 @@
+Palette checks: phase 1 (before) and now (after). Now = the owner's chosen fills (2026-12-16), one value per named color per mode; red is the rose she kept. Green is her teal-green (green-sand palettes), leaf her plain green (blue-green-yellow). Schemes added after phase 1 show against themselves.
+
+Text: each pace word on the popover background; 4.5:1 is the small-text bar. Before, the words used the fill colors; after, they use a text shade of the same hue (a fill that already reaches 4.5:1 is its own text shade).
+Fills (bars, dots): the owner's picks, shown with their contrast; below 3:1 is her choice. Words are shaded from the fill to reach 4.5:1.
+Color vision: OKLab distance after full-severity simulation (Machado 2009); the smallest of under-neutral, neutral-over, under-over and under-ahead. Under 0.08 = fails, 0.08 to 0.12 = weak, 0.12 and up = ok.
+
+Blue, purple, red (blue-purple-red)
+  light fills before #1E5BD8 #7A68A6 #C2184A  after #337DFD #AC51FB #C2184A
+      text behind/on/ahead/far  before 5.8 / 4.7 / 5.3 / 5.8  after 4.5 / 4.5 / 4.8 / 5.8  (#246EED #A043ED #BA4093 #C2184A)  fills 3.7 / 3.8 / 4.8 / 5.8
+      exception: lowest 0.017, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.126 ok     after 0.017 FAILS
+      protanopia    before 0.101 weak   after 0.040 FAILS
+      tritanopia    before 0.091 weak   after 0.154 ok
+  dark  fills before #6FA0FF #BBA2DE #FF5C7C  after #54A2FF #C280FF #FF5C7C
+      text behind/on/ahead/far  before 5.9 / 6.7 / 5.7 / 5.1  after 5.8 / 5.6 / 5.3 / 5.1  (#54A2FF #C280FF #E771B3 #FF5C7C)  fills 5.8 / 5.6 / 5.3 / 5.1
+      exception: lowest 0.024, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.101 weak   after 0.024 FAILS
+      protanopia    before 0.060 FAILS  after 0.046 FAILS
+      tritanopia    before 0.140 ok     after 0.163 ok
+  emoji: 🟦🟪🟥 🔵🟣🔴, an exact match.
+
+Blue, green, yellow (blue-green-yellow)
+  light fills before #337DFD #3EC950 #FFC033  after #337DFD #3EC950 #FFC033
+      text behind/on/ahead/far  before 3.7 / 2.1 / 1.8 / 1.6  after 4.5 / 4.6 / 4.5 / 4.5  (#246EED #028724 #777903 #976D00)  fills 3.7 / 2.1 / 1.8 / 1.6
+      exception: lowest 0.043, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.128 ok     after 0.128 ok
+      protanopia    before 0.043 FAILS  after 0.043 FAILS
+      tritanopia    before 0.120 ok     after 0.120 ok
+  dark  fills before #54A2FF #64D572 #FFD857  after #54A2FF #64D572 #FFD857
+      text behind/on/ahead/far  before 5.8 / 8.1 / 9.7 / 11.0  after 5.8 / 8.1 / 9.7 / 11.0  (#54A2FF #64D572 #CAD864 #FFD857)  fills 5.8 / 8.1 / 9.7 / 11.0
+      exception: lowest 0.068, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.133 ok     after 0.133 ok
+      protanopia    before 0.067 FAILS  after 0.067 FAILS
+      tritanopia    before 0.084 weak   after 0.084 weak
+  emoji: 🟦🟩🟨 🔵🟢🟡. The yellow emoji is close to the gold.
+
+Blue, sand, orange (blue-sand-orange)
+  light fills before #2E62C9 #947C5B #D16100  after #337DFD #D3BFA6 #FF8A29
+      text behind/on/ahead/far  before 5.5 / 3.9 / 3.8 / 3.8  after 4.5 / 4.6 / 4.5 / 4.5  (#246EED #83715A #AC6225 #B75C01)  fills 3.7 / 1.7 / 2.0 / 2.3
+      deuteranopia  before 0.082 weak   after 0.122 ok
+      protanopia    before 0.072 FAILS  after 0.159 ok
+      tritanopia    before 0.148 ok     after 0.167 ok
+  dark  fills before #7AA7F9 #CBB394 #FC9252  after #54A2FF #E0D2BF #FDA63F
+      text behind/on/ahead/far  before 6.3 / 7.5 / 7.1 / 6.8  after 5.8 / 10.2 / 8.7 / 7.7  (#54A2FF #E0D2BF #F3B97B #FDA63F)  fills 5.8 / 10.2 / 8.7 / 7.7
+      deuteranopia  before 0.074 FAILS  after 0.132 ok
+      protanopia    before 0.089 weak   after 0.163 ok
+      tritanopia    before 0.119 weak   after 0.144 ok
+  emoji: 🟦🟦🟧 🔵🔵🟠. No sand emoji: on pace shows the first color in the Today row too.
+
+Green, sand, yellow (green-sand-yellow)
+  light fills before #047E39 #947C5B #B28D04  after #0FB8A4 #D3BFA6 #FFC033
+      text behind/on/ahead/far  before 5.1 / 3.9 / 3.4 / 3.1  after 4.5 / 4.6 / 4.6 / 4.5  (#008374 #83715A #966C0D #976D00)  fills 2.4 / 1.7 / 1.7 / 1.6
+      exception: lowest 0.060, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.086 weak   after 0.127 ok
+      protanopia    before 0.048 FAILS  after 0.065 FAILS
+      tritanopia    before 0.070 FAILS  after 0.060 FAILS
+  dark  fills before #66BE7B #CBB394 #FACB39  after #43CCBB #E0D2BF #FFD857
+      text behind/on/ahead/far  before 6.6 / 7.5 / 8.9 / 9.8  after 7.6 / 10.2 / 10.6 / 11.0  (#43CCBB #E0D2BF #F2D689 #FFD857)  fills 7.6 / 10.2 / 10.6 / 11.0
+      exception: lowest 0.040, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.055 FAILS  after 0.117 weak
+      protanopia    before 0.033 FAILS  after 0.056 FAILS
+      tritanopia    before 0.075 FAILS  after 0.040 FAILS
+  emoji: 🟩🟩🟨 🟢🟢🟡. No sand emoji: on pace shows the first color in the Today row too. The yellow emoji is close to the gold.
+
+Green, sand, purple (green-sand-purple)
+  light fills before #047E39 #947C5B #884BC0  after #0FB8A4 #D3BFA6 #AC51FB
+      text behind/on/ahead/far  before 5.1 / 3.9 / 4.7 / 5.4  after 4.5 / 4.6 / 4.6 / 4.5  (#008374 #83715A #915FB3 #A043ED)  fills 2.4 / 1.7 / 2.7 / 3.8
+      exception: lowest 0.065, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.086 weak   after 0.087 weak
+      protanopia    before 0.048 FAILS  after 0.065 FAILS
+      tritanopia    before 0.084 weak   after 0.172 ok
+  dark  fills before #66BE7B #CBB394 #BE85F9  after #43CCBB #E0D2BF #C280FF
+      text behind/on/ahead/far  before 6.6 / 7.5 / 6.4 / 5.7  after 7.6 / 10.2 / 7.3 / 5.6  (#43CCBB #E0D2BF #CDA4E9 #C280FF)  fills 7.6 / 10.2 / 7.3 / 5.6
+      exception: lowest 0.057, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.055 FAILS  after 0.060 FAILS
+      protanopia    before 0.033 FAILS  after 0.056 FAILS
+      tritanopia    before 0.081 weak   after 0.164 ok
+  emoji: 🟩🟩🟪 🟢🟢🟣. No sand emoji: on pace shows the first color in the Today row too.
+
+Green, sand, red (green-sand-red)
+  light fills before #02787D #947C5B #C0304C  after #0FB8A4 #D3BFA6 #C2184A
+      text behind/on/ahead/far  before 5.1 / 3.9 / 4.7 / 5.4  after 4.5 / 4.6 / 4.5 / 5.8  (#008374 #83715A #B9565A #C2184A)  fills 2.4 / 1.7 / 3.4 / 5.8
+      exception: lowest 0.065, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.052 FAILS  after 0.081 weak
+      protanopia    before 0.066 FAILS  after 0.065 FAILS
+      tritanopia    before 0.157 ok     after 0.190 ok
+  dark  fills before #01BFC6 #CBB394 #FC7182  after #43CCBB #E0D2BF #FF5C7C
+      text behind/on/ahead/far  before 6.7 / 7.5 / 6.3 / 5.6  after 7.6 / 10.2 / 6.8 / 5.1  (#43CCBB #E0D2BF #F89196 #FF5C7C)  fills 7.6 / 10.2 / 6.8 / 5.1
+      exception: lowest 0.057, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.052 FAILS  after 0.064 FAILS
+      protanopia    before 0.072 FAILS  after 0.056 FAILS
+      tritanopia    before 0.173 ok     after 0.188 ok
+  emoji: 🟩🟩🟥 🟢🟢🔴. No sand emoji: on pace shows the first color in the Today row too.
+
+Green, blue, purple (green-blue-purple)
+  light fills before #0FB8A4 #337DFD #AC51FB  after #0FB8A4 #337DFD #AC51FB
+      text behind/on/ahead/far  before 2.4 / 3.7 / 3.8 / 3.8  after 4.5 / 4.5 / 4.6 / 4.5  (#008374 #246EED #7C58EC #A043ED)  fills 2.4 / 3.7 / 3.8 / 3.8
+      exception: lowest 0.017, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.017 FAILS  after 0.017 FAILS
+      protanopia    before 0.040 FAILS  after 0.040 FAILS
+      tritanopia    before 0.095 weak   after 0.095 weak
+  dark  fills before #43CCBB #54A2FF #C280FF  after #43CCBB #54A2FF #C280FF
+      text behind/on/ahead/far  before 7.6 / 5.8 / 5.7 / 5.6  after 7.6 / 5.8 / 5.7 / 5.6  (#43CCBB #54A2FF #9F90FF #C280FF)  fills 7.6 / 5.8 / 5.7 / 5.6
+      exception: lowest 0.024, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.024 FAILS  after 0.024 FAILS
+      protanopia    before 0.046 FAILS  after 0.046 FAILS
+      tritanopia    before 0.069 FAILS  after 0.069 FAILS
+  emoji: 🟩🟦🟪 🟢🔵🟣, an exact match.
+
+Green, yellow, red (green-yellow-red)
+  light fills before #0FB8A4 #FFC033 #C2184A  after #0FB8A4 #FFC033 #C2184A
+      text behind/on/ahead/far  before 2.4 / 1.6 / 3.3 / 5.8  after 4.5 / 4.5 / 4.5 / 5.8  (#008374 #976D00 #C35133 #C2184A)  fills 2.4 / 1.6 / 3.3 / 5.8
+      exception: lowest 0.117, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.117 weak   after 0.117 weak
+      protanopia    before 0.165 ok     after 0.165 ok
+      tritanopia    before 0.245 ok     after 0.245 ok
+  dark  fills before #43CCBB #FFD857 #FF5C7C  after #43CCBB #FFD857 #FF5C7C
+      text behind/on/ahead/far  before 7.6 / 11.0 / 7.0 / 5.1  after 7.6 / 11.0 / 7.0 / 5.1  (#43CCBB #FFD857 #FF9373 #FF5C7C)  fills 7.6 / 11.0 / 7.0 / 5.1
+      exception: lowest 0.092, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.092 weak   after 0.092 weak
+      protanopia    before 0.116 weak   after 0.116 weak
+      tritanopia    before 0.222 ok     after 0.222 ok
+  emoji: 🟩🟨🟥 🟢🟡🔴, an exact match.
+
+Yellow, orange, red (yellow-orange-red)
+  light fills before #FFC033 #FF8A29 #C2184A  after #FFC033 #FF8A29 #C2184A
+      text behind/on/ahead/far  before 1.6 / 2.3 / 3.9 / 5.8  after 4.5 / 4.5 / 4.5 / 5.8  (#976D00 #B75C01 #CF433B #C2184A)  fills 1.6 / 2.3 / 3.9 / 5.8
+      exception: lowest 0.093, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.094 weak   after 0.094 weak
+      protanopia    before 0.130 ok     after 0.130 ok
+      tritanopia    before 0.130 ok     after 0.130 ok
+  dark  fills before #FFD857 #FDA63F #FF5C7C  after #FFD857 #FDA63F #FF5C7C
+      text behind/on/ahead/far  before 11.0 / 7.7 / 6.0 / 5.1  after 11.0 / 7.7 / 6.0 / 5.1  (#FFD857 #FDA63F #FF7D6A #FF5C7C)  fills 11.0 / 7.7 / 6.0 / 5.1
+      exception: lowest 0.096, below the bar with the shared colors (see colorVisionExceptions)
+      deuteranopia  before 0.096 weak   after 0.096 weak
+      protanopia    before 0.126 ok     after 0.126 ok
+      tritanopia    before 0.126 ok     after 0.126 ok
+  emoji: 🟨🟧🟥 🟡🟠🔴, an exact match.
+

@@ -22,24 +22,40 @@ ln -sf "$CLI" build/hiljaa
 mkdir -p "$APP/Contents/Resources/Fonts"
 cp Fonts/*.ttf Fonts/*-OFL.txt "$APP/Contents/Resources/Fonts/"
 
-# App icon: a 1024 x 1024 PNG becomes AppIcon.icns when one exists; otherwise no icon, as before.
-# First found of: $TAKTI_ICON, Icon/appicon-1024.png in the repo.
+# App icon: the infinity mark from design/icon-infinity/draw.py (python3, text only). The
+# default palette on the light tile becomes AppIcon.icns (scripts/appicon.swift renders each
+# size; the small, solid drawing fills the 16 and 32 px slots). The 36 palette SVGs go into
+# Resources/AppIcons for Settings > Appearance > App icon, which the app applies at launch.
 ICON_PLIST=""
-icon_src=""
-for c in "${TAKTI_ICON:-}" Icon/appicon-1024.png; do
-  if [[ -n "$c" && -f "$c" ]]; then icon_src="$c"; break; fi
-done
-if [[ -n "$icon_src" ]]; then
+ICON_SVG=design/icon-infinity/out
+python3 design/icon-infinity/draw.py >/dev/null
+if [[ -f "$ICON_SVG/blue-purple-red-light.svg" ]]; then
   SET=$(mktemp -d)/AppIcon.iconset
-  mkdir -p "$SET"
-  for sz in 16 32 128 256 512; do
-    sips -z $sz $sz "$icon_src" --out "$SET/icon_${sz}x${sz}.png" >/dev/null
-    sips -z $((sz * 2)) $((sz * 2)) "$icon_src" --out "$SET/icon_${sz}x${sz}@2x.png" >/dev/null
-  done
+  swift scripts/appicon.swift "$ICON_SVG" blue-purple-red-light "$SET"
   iconutil -c icns "$SET" -o "$APP/Contents/Resources/AppIcon.icns"
   rm -rf "${SET:h}"
+  mkdir -p "$APP/Contents/Resources/AppIcons"
+  for f in "$ICON_SVG"/*-light*.svg "$ICON_SVG"/*-dark*.svg; do
+    case "${f:t}" in mono-*|reference-*) ;; *) cp "$f" "$APP/Contents/Resources/AppIcons/" ;; esac
+  done
   ICON_PLIST="<key>CFBundleIconFile</key><string>AppIcon</string>"
-  echo "Icon from $icon_src"
+  # The system icon (macOS 26 and later): an Icon Composer document built from the same
+  # shapes (design/icon-infinity/make_icon.py), compiled by actool into Assets.car, so the
+  # icon follows Icon and widget style (Default, Dark, Clear, Tinted). AppIcon.icns above stays
+  # as the fallback for older systems (actool's own lower-resolution icns is discarded).
+  DOC=$(mktemp -d)
+  if python3 design/icon-infinity/make_icon.py "$DOC" >/dev/null && mv "$DOC/blue-purple-red.icon" "$DOC/AppIcon.icon" \
+     && xcrun actool "$DOC/AppIcon.icon" --compile "$DOC" --platform macosx --minimum-deployment-target 14.0 \
+          --app-icon AppIcon --output-partial-info-plist "$DOC/partial.plist" >/dev/null 2>&1 \
+     && [[ -f "$DOC/Assets.car" ]]; then
+    cp "$DOC/Assets.car" "$APP/Contents/Resources/Assets.car"
+    ICON_PLIST="$ICON_PLIST<key>CFBundleIconName</key><string>AppIcon</string>"
+    echo "Icon: Assets.car from the Icon Composer document (follows Icon and widget style)"
+  else
+    echo "Icon: actool could not compile the Icon Composer document; AppIcon.icns only"
+  fi
+  rm -rf "$DOC"
+  echo "Icon: infinity mark, $(ls "$APP/Contents/Resources/AppIcons" | wc -l | tr -d ' ') icon files"
 fi
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

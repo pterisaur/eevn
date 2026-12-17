@@ -48,7 +48,7 @@ enum FirstLaunch {
     /// Offers once to move Takti into Applications (the common LetsMove pattern). Returns true
     /// when it moved Takti and is relaunching it from there, so this copy should quit.
     static func offerMoveToApplications() -> Bool {
-        if testRun || UserDefaults.standard.bool(forKey: declinedKey) { return false }
+        if testRun || Prefs.defaults.bool(forKey: declinedKey) { return false }
         let src = originalBundleURL()
         if AppPlacement.isInApplications(src.path) { return false }
         let alert = NSAlert()
@@ -58,7 +58,7 @@ enum FirstLaunch {
         alert.addButton(withTitle: "Not Now")
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else {
-            UserDefaults.standard.set(true, forKey: declinedKey)
+            Prefs.defaults.set(true, forKey: declinedKey)
             return false
         }
         let fm = FileManager.default
@@ -118,10 +118,10 @@ enum FirstLaunch {
     /// A few seconds after launch (menu bar managers move new items right away), opens
     /// Settings once, ever, with a one-line note when the icon can't be seen.
     static func checkIconSoon(_ item: NSStatusItem, model: AppModel) {
-        if testRun || UserDefaults.standard.bool(forKey: hiddenNoteKey) { return }
+        if testRun || Prefs.defaults.bool(forKey: hiddenNoteKey) { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             guard iconIsHidden(item) else { return }
-            UserDefaults.standard.set(true, forKey: hiddenNoteKey)
+            Prefs.defaults.set(true, forKey: hiddenNoteKey)
             model.hiddenIconNote = hiddenNote
             DetailsFront.show(model: model, tab: 2)
         }

@@ -8,19 +8,25 @@ import PaceCore
 /// ordinary runs of spaces into one. The exact numbers (carried over, workdays ahead or
 /// behind) stay in the panel and `takti status`; the line keeps to one row in chat.
 public enum ChatLine {
-    public static func dot(_ s: PaceState) -> String {
+    /// The leading dot. Three colors, like the Today row's cells; with the Month row it keeps
+    /// two (on pace shows the first color), like the Month row's cells (the owner, 2026-12-17).
+    /// Each palette has its own emoji (`PaletteScheme.dots`, `.squares`); the sand palettes have
+    /// no sand emoji, so their on pace shows the first color.
+    public static func dot(_ s: PaceState, month: Bool = false, scheme: PaletteScheme = Palette.scheme(nil)) -> String {
         switch s {
-        case .behind: return "\u{1F535}"           // blue circle
-        case .onPace: return "\u{1F7E3}"           // purple circle
-        case .ahead, .farAhead: return "\u{1F534}" // red circle
+        case .behind: return scheme.dots.behind
+        case .onPace: return month ? scheme.dots.behind : scheme.dots.onPace
+        case .ahead, .farAhead: return scheme.dots.ahead
         }
     }
 
-    public static func square(_ s: PaceState) -> String {
+    /// The Today row's cell: the only emoji with the middle color (the owner, 2026-12-17). The
+    /// dot and the Month row keep two colors.
+    public static func square(_ s: PaceState, scheme: PaletteScheme = Palette.scheme(nil)) -> String {
         switch s {
-        case .behind: return "\u{1F7E6}"
-        case .onPace: return "\u{1F7EA}"
-        case .ahead, .farAhead: return "\u{1F7E5}"
+        case .behind: return scheme.squares.under
+        case .onPace: return scheme.squares.neutral
+        case .ahead, .farAhead: return scheme.squares.over
         }
     }
 
@@ -34,31 +40,33 @@ public enum ChatLine {
     static let white = "\u{2B1C}"
     static let usedUp = "\u{25AB}"
 
-    /// Month row cell for a day's spend against the share.
-    public static func monthCell(ratio: Double) -> String {
-        ratio < 0.75 ? "\u{1F7E6}" : (ratio >= 1.5 ? "\u{1F7E5}" : "\u{1F7EA}")
+    /// Month row cell for a day's spend against the share: blue unless the day ran far ahead
+    /// (1.5x the share or more), which is red. No middle color in emoji.
+    public static func monthCell(ratio: Double, scheme: PaletteScheme = Palette.scheme(nil)) -> String {
+        ratio >= 1.5 ? scheme.squares.over : scheme.squares.under
     }
 
     /// The month view shows once today's spend passes today's allowance.
     public static func monthView(_ p: PlanResult) -> Bool { p.overToday && !p.capUsedUp }
 
-    public static func build(plan p: PlanResult, words: Words, pastSpends: [Double], stale: Bool, ageMinutes: Int)
+    public static func build(plan p: PlanResult, words: Words, pastSpends: [Double], stale: Bool, ageMinutes: Int,
+                             scheme: PaletteScheme = Palette.scheme(nil))
         -> (text: String, row: String?) {
-        let d = dot(p.state)
+        let d = dot(p.state, scheme: scheme)
         let cap = Money.whole(Rounded.whole(p.cap))
         var text: String
         var row: String?
         if p.capUsedUp {
             let over = Rounded.whole(p.spendNow) - Rounded.whole(p.cap)
-            text = "\(dot(.farAhead)) Claude budget: monthly cap used up, \(Money.whole(over)) over\(sep)resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
+            text = "\(dot(.farAhead, scheme: scheme)) Claude budget: monthly cap used up, \(Money.whole(over)) over\(sep)resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
         } else if p.beforeFirstWorkday, let next = words.nextWorkday {
-            text = "\(dot(.onPace)) Claude budget: new month\(sep)\(Money.whole(Rounded.whole(p.spendNow))) of \(cap)\(sep)next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.share))))"
+            text = "\(dot(.onPace, scheme: scheme)) Claude budget: new month\(sep)\(Money.whole(Rounded.whole(p.spendNow))) of \(cap)\(sep)next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.share))))"
         } else if let t = Rounded.today(p) {
             if monthView(p) {
-                row = monthRow(p, pastSpends: pastSpends)
-                text = fitted(d, Rounded.whole(p.spendNow), Rounded.whole(p.cap), words.shortPaceWords, row: row!)
+                row = monthRow(p, pastSpends: pastSpends, scheme: scheme)
+                text = fitted(dot(p.state, month: true, scheme: scheme), Rounded.whole(p.spendNow), Rounded.whole(p.cap), words.shortPaceWords, row: row!)
             } else {
-                row = todayRow(p, t)
+                row = todayRow(p, t, scheme: scheme)
                 text = fitted(d, t.spent, t.allowance, words.shortPaceWords, row: row!)
             }
         } else if let next = words.nextWorkday {
@@ -79,19 +87,19 @@ public enum ChatLine {
         return (max(0, n), pyRound(p.dayFraction * 10))
     }
 
-    public static func todayRow(_ p: PlanResult, _ t: Rounded.Today) -> String {
+    public static func todayRow(_ p: PlanResult, _ t: Rounded.Today, scheme: PaletteScheme = Palette.scheme(nil)) -> String {
         let c = todayCells(p, t)
-        var cells = Array(repeating: square(p.state), count: c.filled) + Array(repeating: white, count: 10 - c.filled)
+        var cells = Array(repeating: square(p.state, scheme: scheme), count: c.filled) + Array(repeating: white, count: 10 - c.filled)
         cells.insert(pin, at: min(cells.count, c.pin))
         return "Today" + gap + cells.joined()
     }
 
-    public static func monthRow(_ p: PlanResult, pastSpends: [Double]) -> String {
+    public static func monthRow(_ p: PlanResult, pastSpends: [Double], scheme: PaletteScheme = Palette.scheme(nil)) -> String {
         let share = p.share > 0 ? p.share : 1
         let used = p.futureBudgets.filter { $0 <= 0.005 }.count
         let b = monthBuckets(done: pastSpends + [p.spentToday],
                              future: Array(repeating: false, count: p.futureWorkdays.count - used) + Array(repeating: true, count: used))
-        let cells = b.done.map { monthCell(ratio: $0 / share) } + [pin] + b.future.map { $0 ? usedUp : white }
+        let cells = b.done.map { monthCell(ratio: $0 / share, scheme: scheme) } + [pin] + b.future.map { $0 ? usedUp : white }
         return "Month" + gap + cells.joined()
     }
 
@@ -176,7 +184,8 @@ public enum ChatLine {
     static func esc(_ c: RGB) -> String { "\u{1B}[0;38;2;\(c.r);\(c.g);\(c.b)m" }
 
     /// The terminal status line: the same view in true color, then the line's text.
-    public static func statusLine(text: String, plan p: PlanResult, pastSpends: [Double], dark: Bool) -> String {
+    public static func statusLine(text: String, plan p: PlanResult, pastSpends: [Double], dark: Bool,
+                                  scheme: PaletteScheme = Palette.scheme(nil)) -> String {
         guard let r = text.range(of: " Claude budget: ") else { return text }
         let lead = String(text[..<r.lowerBound])
         let rest = String(text[r.upperBound...])
@@ -192,13 +201,13 @@ public enum ChatLine {
             let b = monthBuckets(done: pastSpends + [todayShown],
                                  future: Array(repeating: false, count: p.futureWorkdays.count - used) + Array(repeating: true, count: used))
             for s in b.done {
-                out += esc(Palette.bar(height: Heights.colorHeight(s, originalShare: p.originalShare), line: Heights.colorLine, dark: dark)) + "\u{2589}"
+                out += esc(scheme.bar(height: Heights.colorHeight(s, originalShare: p.originalShare), line: Heights.colorLine, dark: dark)) + "\u{2589}"
             }
             out += "\u{1B}[0;1m\(pin)"
             for u in b.future { out += esc(un) + (u ? "\u{2581}" : "\u{2589}") }
         } else {
             let c = todayCells(p, t)
-            let pc = Palette.pace(p.state, dark: dark)
+            let pc = scheme.pace(p.state, dark: dark)
             out += "\u{1B}[0mToday\(gap)"
             for i in 0..<10 {
                 if i == c.pin { out += "\u{1B}[0;1m\(pin)" }

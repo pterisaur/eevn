@@ -177,6 +177,21 @@ public struct Settings: Codable, Equatable, Sendable {
     public var openAtLogin: Bool?
     /// Names for days added in Takti (date -> label), shown instead of "Day off".
     public var dayOffLabels: [String: String] = [:]
+    /// Settings > Appearance. The palette id (nil: the default, blue-purple-red; old tan and teal
+    /// ids still read through `Palette.scheme`).
+    public var palette: String?
+    /// The app icon: nil or "match" follows the palette; otherwise one of the 18 icons by id,
+    /// "<palette id>-light" or "<palette id>-dark" (`AppIconChoice`).
+    public var appIcon: String?
+    /// The menu bar shape (`MenuBarMarkState.shapeNames`). Nil: the app's older `menuBarMark`
+    /// default if one was saved, else bars.
+    public var menuBarMark: String?
+    /// The menu bar mark's color: "palette" or "mono" (black and white). A new install starts
+    /// in palette colors and saves that; a settings file saved before this choice existed has no
+    /// value and reads as black and white, so an update never changes the menu bar's look.
+    public var menuBarColor: String? = Settings.newInstallMenuBarColor
+    public static let newInstallMenuBarColor = "palette"
+    public static let existingInstallMenuBarColor = "mono"
 
     public init() {}
 
@@ -200,6 +215,10 @@ public struct Settings: Codable, Equatable, Sendable {
         timeZoneID = try c.decodeIfPresent(String.self, forKey: .timeZoneID)
         openAtLogin = try c.decodeIfPresent(Bool.self, forKey: .openAtLogin)
         dayOffLabels = try c.decodeIfPresent([String: String].self, forKey: .dayOffLabels) ?? [:]
+        palette = try c.decodeIfPresent(String.self, forKey: .palette)
+        appIcon = try c.decodeIfPresent(String.self, forKey: .appIcon)
+        menuBarMark = try c.decodeIfPresent(String.self, forKey: .menuBarMark)
+        menuBarColor = try c.decodeIfPresent(String.self, forKey: .menuBarColor) ?? Settings.existingInstallMenuBarColor
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -219,11 +238,19 @@ public struct Settings: Codable, Equatable, Sendable {
         try c.encodeIfPresent(timeZoneID, forKey: .timeZoneID)
         try c.encodeIfPresent(openAtLogin, forKey: .openAtLogin)
         if !dayOffLabels.isEmpty { try c.encode(dayOffLabels, forKey: .dayOffLabels) }
+        try c.encodeIfPresent(palette, forKey: .palette)
+        try c.encodeIfPresent(appIcon, forKey: .appIcon)
+        try c.encodeIfPresent(menuBarMark, forKey: .menuBarMark)
+        try c.encodeIfPresent(menuBarColor, forKey: .menuBarColor)
     }
 
     enum CodingKeys: String, CodingKey {
         case hours, daysOff, noWorkDaysFile, capFallbackDollars, baseline, alertThresholds, driftAlertWorkdays, autoRepace, holidayCalendarID, lowAllowanceAlert, dayOffKeywords, daysOffCalendarIDs, timeZoneID, openAtLogin, dayOffLabels
+        case palette, appIcon, menuBarMark, menuBarColor
     }
+
+    /// The chosen palette (the default for none or an unknown id).
+    public var scheme: PaletteScheme { Palette.scheme(palette) }
 
     /// The work-hours time zone (the Mac's own unless set).
     public var timeZone: TimeZone { timeZoneID.flatMap(TimeZone.init(identifier:)) ?? TimeZone.current }
