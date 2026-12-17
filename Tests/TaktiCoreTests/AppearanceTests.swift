@@ -58,13 +58,13 @@ final class AppearanceTests: XCTestCase {
         try store.mutate(source: "test", change: "appearance") {
             $0.palette = "green-yellow-red"
             $0.appIcon = "blue-sand-orange-dark"
-            $0.menuBarMark = "gauge"
+            $0.menuBarMark = "claude"
             $0.menuBarColor = "mono"
         }
         let back = SettingsStore(paths: Paths(root: home)).load()
         XCTAssertEqual(back.palette, "green-yellow-red")
         XCTAssertEqual(back.appIcon, "blue-sand-orange-dark")
-        XCTAssertEqual(back.menuBarMark, "gauge")
+        XCTAssertEqual(back.menuBarMark, "claude")
         XCTAssertEqual(back.menuBarColor, "mono")
         XCTAssertEqual(back.scheme.id, "green-yellow-red")
         XCTAssertEqual(AppIconChoice.chosen(back.appIcon), AppIconChoice(paletteID: "blue-sand-orange", dark: true))
@@ -159,11 +159,11 @@ final class AppearanceTests: XCTestCase {
 
     func testMenuBarShapeKeepsOlderChoices() {
         XCTAssertEqual(MenuBarMarkState.shapeName(setting: nil, legacy: nil), "bars")
-        XCTAssertEqual(MenuBarMarkState.shapeName(setting: nil, legacy: "gauge"), "gauge")
+        XCTAssertEqual(MenuBarMarkState.shapeName(setting: nil, legacy: "claude"), "claude")
         XCTAssertEqual(MenuBarMarkState.shapeName(setting: nil, legacy: "metronome"), "gauge")
-        XCTAssertEqual(MenuBarMarkState.shapeName(setting: "none", legacy: "gauge"), "none")
-        XCTAssertEqual(MenuBarMarkState.shapeName(setting: "metronome", legacy: "bars"), "gauge")
-        XCTAssertEqual(MenuBarMarkState.shapeName(setting: "bogus", legacy: "claude"), "bars")  // no Claude logo in the public build
+        XCTAssertEqual(MenuBarMarkState.shapeName(setting: "none", legacy: "claude"), "none")
+        XCTAssertEqual(MenuBarMarkState.shapeName(setting: "metronome", legacy: "claude"), "gauge")
+        XCTAssertEqual(MenuBarMarkState.shapeName(setting: "bogus", legacy: "claude"), "claude")
     }
 
     // MARK: Chat emoji per palette

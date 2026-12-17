@@ -58,7 +58,7 @@ final class MenuBarMarkTests: XCTestCase {
         XCTAssertEqual(MenuBarMarkState.shapeName(saved: "unknown"), "bars")
         XCTAssertEqual(MenuBarMarkState.shapeName(saved: "metronome"), "gauge")
         XCTAssertEqual(MenuBarMarkState.shapeName(saved: "gauge"), "gauge")
-        XCTAssertEqual(MenuBarMarkState.shapeName(saved: "claude"), "bars")  // no Claude logo in the public build
+        XCTAssertEqual(MenuBarMarkState.shapeName(saved: "claude"), "claude")
         XCTAssertEqual(MenuBarMarkState.shapeName(saved: "bars"), "bars")
         XCTAssertEqual(MenuBarMarkState.shapeName(saved: "none"), "none")
     }

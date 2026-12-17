@@ -5,7 +5,8 @@ import PaceCore
 /// 3 behind and none when out of budget; unlit bars are solid pale tint, never outlines. The
 /// gauge, like the bars, shows the headroom left: a ring filled clockwise from the top, full
 /// behind and emptying as pace runs ahead, the rest of the ring pale tint; out
-/// of budget it is an empty pale ring, like the unlit bars. "None" never changes out of budget.
+/// of budget it is an empty pale ring, like the unlit bars. The Claude logo and "none" never
+/// change out of budget: the logo draws as far ahead, at full strength.
 public enum MenuBarMarkState: CaseIterable, Sendable {
     case behind, onPace, ahead, farAhead, out
 
@@ -57,7 +58,7 @@ public enum MenuBarMarkState: CaseIterable, Sendable {
     }
 
     /// The menu bar shapes' saved names (the `menuBarMark` default).
-    public static let shapeNames = ["bars", "gauge", "none"]
+    public static let shapeNames = ["bars", "gauge", "claude", "none"]
     /// The shape for a saved preference: a valid saved choice always wins, and a saved
     /// "metronome" (the gauge's former shape) is the gauge. A never-set or unknown one is bars,
     /// the default.

@@ -10,6 +10,13 @@ import SwiftUI
 enum GlyphSheet {
     static func runIfRequested() -> Bool {
         let env = Env.all
+        if let out = env["TAKTI_CLAUDESHEET"] {
+            DispatchQueue.main.async {
+                writeClaudeStrip(to: out)
+                NSApp.terminate(nil)
+            }
+            return true
+        }
         if let out = env["TAKTI_MENUBARSHEET"] {
             DispatchQueue.main.async {
                 writeTemplateSheet(to: out)
@@ -23,6 +30,75 @@ enum GlyphSheet {
             NSApp.terminate(nil)
         }
         return true
+    }
+
+    /// A menu bar strip as it sits on the author's Mac: CodexBar's Claude item (the same spark,
+    /// icon only, as CodexBar shows it by default here) next to Takti's item, between other
+    /// status icons. Light and dark bars, each at 1x and 2x.
+    static func writeClaudeStrip(to path: String) {
+        let bars: [(String, NSColor, NSColor)] = [
+            ("Light", NSColor(srgbRed: 0.93, green: 0.93, blue: 0.94, alpha: 1), NSColor(white: 0, alpha: 0.85)),
+            ("Dark", NSColor(srgbRed: 0.16, green: 0.16, blue: 0.17, alpha: 1), NSColor(white: 1, alpha: 0.9)),
+        ]
+        let stripW: CGFloat = 330, stripH: CGFloat = 24, pad: CGFloat = 16, labelW: CGFloat = 70
+        let rows: [(String, NSColor, NSColor, CGFloat)] = bars.flatMap { b in [CGFloat(1), 2].map { (b.0 + " \(Int($0))x", b.1, b.2, $0) } }
+        let W = labelW + stripW * 2 + pad * 3
+        let H = rows.reduce(pad) { $0 + stripH * $1.3 + pad } + 18
+        let spark = MenuBarImage.image(.claudeSpark, tint: .black, template: true)
+        let sheet = NSImage(size: NSSize(width: W, height: H), flipped: true) { _ in
+            NSColor.white.setFill()
+            NSRect(x: 0, y: 0, width: W, height: H).fill()
+            let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.darkGray]
+            NSAttributedString(string: "Left: CodexBar's Claude mark size (1.4x the old Takti mark, measured from a screenshot). Right: Takti.", attributes: small)
+                .draw(at: NSPoint(x: labelW + pad, y: 4))
+            var y: CGFloat = 22
+            for (name, bg, ink, s) in rows {
+                NSAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)])
+                    .draw(at: NSPoint(x: pad, y: y + stripH * s / 2 - 8))
+                let rect = NSRect(x: labelW + pad, y: y, width: stripW * s, height: stripH * s)
+                bg.setFill()
+                rect.fill()
+                var x = rect.minX + 12 * s
+                func icon(_ name: String) {
+                    if let sym = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                        .withSymbolConfiguration(.init(pointSize: 13 * s, weight: .regular)) {
+                        let im = tinted(sym, ink)
+                        im.draw(in: NSRect(x: x, y: y + (stripH * s - im.size.height) / 2, width: im.size.width, height: im.size.height))
+                        x += im.size.width + 14 * s
+                    }
+                }
+                icon("wifi")
+                icon("battery.75percent")
+                // CodexBar: the spark alone.
+                let cbSide = 15.4 * s
+                ink.setFill()
+                ClaudeSpark.path(in: NSRect(x: x, y: y + (stripH * s - cbSide) / 2, width: cbSide, height: cbSide)).fill()
+                x += cbSide + 14 * s
+                // Takti: the spark, the 4 pt gap, then the amount.
+                let hi = tinted(spark, ink)
+                hi.draw(in: NSRect(x: x, y: y + (stripH * s - 16 * s) / 2, width: hi.size.width * s, height: 16 * s))
+                x += hi.size.width * s
+                let text = NSAttributedString(string: "$217", attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 13 * s, weight: .regular), .foregroundColor: ink])
+                let ts = text.size()
+                text.draw(at: NSPoint(x: x, y: y + (stripH * s - ts.height) / 2))
+                x += ts.width + 14 * s
+                let clock = NSAttributedString(string: "Tue Dec 15  12:30 PM", attributes: [
+                    .font: NSFont.systemFont(ofSize: 13 * s), .foregroundColor: ink])
+                clock.draw(at: NSPoint(x: x, y: y + (stripH * s - clock.size().height) / 2))
+                y += stripH * s + pad
+            }
+            return true
+        }
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(W), pixelsHigh: Int(H), bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = NSSize(width: W, height: H)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        sheet.draw(in: NSRect(x: 0, y: 0, width: W, height: H))
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
     /// A template image drawn the way the menu bar draws it: its alpha filled with one color.

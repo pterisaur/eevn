@@ -57,12 +57,12 @@ struct TaktiApp: App {
     }
 }
 
-/// The menu bar item's icon, then a 4 pt gap before the amount. Three choices: bars (the
-/// default when none is saved), gauge, or none. Bars and gauge show the pace: bars
+/// The menu bar item's icon, then a 4 pt gap before the amount. Four choices: bars (the
+/// default when none is saved), gauge, the Claude logo, or none. Bars and gauge show the pace: bars
 /// light 1 of 3 when ahead (far ahead too), 2 on pace, 3 behind and none when out of budget,
 /// the rest solid in a pale tint of the text color; the gauge's ring, like the bars, shows the headroom
 /// left, filled clockwise from the top: full behind, 67% on pace, 33% ahead and 15% far ahead, the rest pale tint. Out
-/// of budget the gauge is an empty pale ring; none never changes. Drawn as a template
+/// of budget the gauge is an empty pale ring; the Claude logo and none never change. Drawn as a template
 /// image (macOS gives it the amount's color; "lit" is solid, the rest pale tint) or, in color mode,
 /// in the pace color. Before the first reading the mark is drawn at half strength.
 enum MenuBarImage {
@@ -71,6 +71,8 @@ enum MenuBarImage {
         case bars
         /// A ring gauge showing the headroom left (full behind, emptying as pace runs ahead).
         case gauge
+        /// The Claude logo, traced from Claude.app's own vector (see ClaudeSpark.swift).
+        case claudeSpark = "claude"
         /// No mark: the amount alone.
         case none
 
@@ -78,29 +80,34 @@ enum MenuBarImage {
             switch self {
             case .bars: return "Bars"
             case .gauge: return "Gauge"
+            case .claudeSpark: return "Claude logo"
             case .none: return "None"
             }
         }
     }
 
-    /// What the bars and gauge show (TaktiCore, where it is tested).
+    /// What the bars, gauge and logo show (TaktiCore, where it is tested).
     typealias MarkState = MenuBarMarkState
 
     static func markState(_ st: Status) -> MarkState { MarkState.of(st) }
 
     /// The one switch: which mark the menu bar shows. Bars unless a choice was
-    /// saved, e.g. `defaults write com.pterisaur.takti menuBarMark bars` (or `gauge`, `none`).
+    /// saved, e.g. `defaults write com.pterisaur.takti menuBarMark bars` (or `gauge`, `claude`, `none`).
     static var glyph: Glyph {
         Glyph(rawValue: MenuBarMarkState.shapeName(saved: Prefs.defaults.string(forKey: "menuBarMark"))) ?? .bars
     }
 
     static let gap: CGFloat = 4
     static let size = NSSize(width: 11, height: 16)
+    /// The logo's drawn size: 16 pt (whole points, so it stays sharp at 1x), close to
+    /// CodexBar's Claude mark. The drawn marks stay 11 pt wide.
+    static let sparkSide: CGFloat = 16
     /// The pale tint's strength: unlit bars and the gauge's unfilled ring.
     static let paleAlpha = CGFloat(MenuBarMarkState.paleAlpha)
 
     static func width(_ g: Glyph) -> CGFloat {
         switch g {
+        case .claudeSpark: return sparkSide
         case .none: return 0
         default: return size.width
         }
@@ -120,6 +127,9 @@ enum MenuBarImage {
         let faint = base.withAlphaComponent(base.alphaComponent * paleAlpha)
         let img = NSImage(size: NSSize(width: width(g) + gap, height: size.height), flipped: true) { _ in
             switch g {
+            case .claudeSpark:
+                tint.setFill()
+                ClaudeSpark.path(in: NSRect(x: 0, y: (size.height - sparkSide) / 2, width: sparkSide, height: sparkSide)).fill()
             case .bars:
                 // 2.6 pt bars, 1.6 pt apart, 5, 8 and 11 pt tall on a shared baseline. Lit bars
                 // are the tint; the rest are solid pale tint, never outlines.
@@ -161,7 +171,7 @@ enum MenuBarImage {
         Glyph(rawValue: MenuBarMarkState.shapeName(setting: s.menuBarMark, legacy: Prefs.defaults.string(forKey: "menuBarMark"))) ?? .bars
     }
 
-    /// The pace color the mark takes in color mode (out of budget: far ahead).
+    /// The pace color the mark takes in color mode (out of budget and the logo: far ahead).
     static func paceFor(_ state: MarkState) -> PaceState {
         switch state {
         case .behind: return .behind
