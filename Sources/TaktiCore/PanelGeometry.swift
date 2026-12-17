@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// The menu bar panel's look, from the comp's popover frame (Figma 155:2): a 12 pt corner
-/// radius, no edge or stroke, and a soft drop shadow (Figma blur 24, y 8). The window keeps a
+/// The menu bar panel's look, from the comp's popover frame: a 12 pt corner
+/// radius, no edge or stroke, and a soft drop shadow (blur 24, y 8 in the comp). The window keeps a
 /// transparent margin around the content big enough for the whole shadow: three times its
 /// radius on each side, less the offset above and plus it below (36, 28 above, 44 below), so
 /// it fades out before any window edge.

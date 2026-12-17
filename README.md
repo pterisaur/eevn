@@ -6,6 +6,28 @@ It also comes with a `takti` command line tool and a Claude Code plugin. The plu
 
 Takti is an unofficial project. It is not made by, affiliated with or endorsed by Anthropic.
 
+## Beta for testers (0.2.5-beta)
+
+This is a beta. Expect rough edges, and please report what you find.
+
+**What it is.** Takti sits in the menu bar and shows how much of today's share of your team's monthly Claude spend cap is left, and whether the month is behind, on or ahead of pace. It counts only workdays, so weekends, holidays and your days off don't throw the pace off.
+
+**What you need**
+
+- A Mac with Apple silicon running macOS 14 (Sonoma) or later.
+- Claude Code installed and signed in on that Mac, with a Claude Enterprise account whose plan has a monthly spend cap. Without a cap, Takti has nothing to pace and shows "–".
+
+**Install**
+
+1. Double-click **Takti.zip**, then drag **Takti.app** into **Applications** before opening it.
+2. Open Takti from Applications. macOS blocks the first open because the app isn't signed by an Apple-registered developer. Click **Done** (not Move to Trash).
+3. Open **System Settings › Privacy & Security**, scroll to **Security**, click **Open Anyway**, enter your Mac password, then click **Open Anyway** again.
+4. The Takti icon appears in the menu bar. Full steps, including what to do if you don't see the icon: [docs/INSTALL.md](docs/INSTALL.md).
+
+**Report issues** to the person who sent you the beta, with what you expected, what happened, and a screenshot if you can. If you have access to this repository, you can open a GitHub issue instead.
+
+**Heads-up.** Takti reads your usage from an undocumented Claude endpoint, the same one Claude Code uses for its own usage display. Anthropic can change it at any time without notice, and Takti may stop showing numbers until it's updated.
+
 ## What it needs
 
 - macOS 14 or later, on Apple silicon.

@@ -11,6 +11,10 @@ struct SettingsView: View {
 
     var s: TaktiCore.Settings { model.settings }
 
+    /// The content background every Details tab uses (the owner preferred the Settings one,
+    /// 2026-12-17): 1E1E1E dark, F5F5F5 light, instead of the window's own gray.
+    static func contentBackground(dark: Bool) -> Color { Color(hex: dark ? 0x1E1E1E : 0xF5F5F5) }
+
     /// "Denver" for America/Denver: the last part of the zone's name.
     static func zoneName(_ tz: TimeZone) -> String {
         (tz.identifier.split(separator: "/").last.map(String.init) ?? tz.identifier).replacingOccurrences(of: "_", with: " ")
@@ -32,7 +36,7 @@ struct SettingsView: View {
             Divider()
             ScrollView { pane }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(hex: scheme == .dark ? 0x1E1E1E : 0xF5F5F5))
+                .background(Self.contentBackground(dark: scheme == .dark))
         }
         // Permission can change in System Settings while Takti runs.
         .task { await model.checkNotificationPermission() }

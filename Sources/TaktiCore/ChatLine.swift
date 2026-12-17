@@ -1,7 +1,7 @@
 import Foundation
 import PaceCore
 
-/// The chat and status lines in "Cool to warm B+ vibrant" (Figma, Pace in Claude): one row,
+/// The chat and status lines in "Cool to warm B+ vibrant" (the approved chat line comp): one row,
 /// "<dot> Claude budget:  Today  <cells>|<cells>  $X of $Y  \u{2022}  <pace>", or Month
 /// once today is past its allowance. "|" marks where pace says spending should be by now.
 /// Elements are two spaces apart; in chat those are no-break spaces, because Markdown folds

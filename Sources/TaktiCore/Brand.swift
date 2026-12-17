@@ -6,7 +6,7 @@ public enum Brand {
     public static let name = "Takti"
     public static let bundleID = "com.pterisaur.takti"
     public static let cliName = "takti"
-    public static let version = "0.2.4"
+    public static let version = "0.2.5"
 
     /// The name before Takti (2026-12-15). Read once, to carry data, feeds and the login
     /// item over; the `hiljaa` command still works as another name for `takti`.

@@ -6,6 +6,7 @@ import SwiftUI
 struct DetailsWindow: View {
     @ObservedObject var model: AppModel
     @State private var tab: Int
+    @Environment(\.colorScheme) private var scheme
 
     init(model: AppModel, tab: Int = 0) {
         self.model = model
@@ -17,6 +18,7 @@ struct DetailsWindow: View {
     var body: some View {
         page
             .frame(minWidth: 1000, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity, alignment: .topLeading)
+            .background(SettingsView.contentBackground(dark: scheme == .dark))
             .toolbar {
                 ToolbarItem(placement: .principal) { tabPicker }
             }
