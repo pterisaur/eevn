@@ -38,10 +38,16 @@ public enum ChatLine {
     /// The chat form of `gap`: two no-break spaces, which Markdown keeps.
     public static let chatGap = "\u{00A0}\u{00A0}"
     static let white = "\u{2B1C}"
-    /// A day the overspend took off the end of the month: a full-size square (same width as
-    /// the others, the owner, 2026-12-17) with a dark center, so it reads as gone next to the
-    /// unspent white on light and dark. The earlier small square was a fraction of the size.
-    static let usedUp = "\u{1F533}"
+    /// A day the overspend took off the end of the month: an empty outline, never filled (the
+    /// owner, 2026-12-17), as wide as the emoji squares. No hollow square comes at emoji width,
+    /// so it is the text square "\u{25A2}" with two thin spaces each side: 21.35 pt against the
+    /// emoji's 21 pt at 15 pt (19.01 vs 19 at 13 pt, 23.53 vs 23 at 17 pt) in the system font.
+    public static let usedUp = "\u{2009}\u{2009}\u{25A2}\u{2009}\u{2009}"
+    /// The same day in a terminal: the square plus a space, two columns like an emoji square
+    /// (thin spaces take a whole column each there).
+    public static let usedUpTerminal = "\u{25A2} "
+    /// The line for a terminal: used-up days as `usedUpTerminal`.
+    public static func terminalForm(_ s: String) -> String { s.replacingOccurrences(of: usedUp, with: usedUpTerminal) }
 
     /// Month row cell for a day's spend against the share: blue unless the day ran far ahead
     /// (1.5x the share or more), which is red. No middle color in emoji.
@@ -148,7 +154,8 @@ public enum ChatLine {
     public static func columns(_ s: String) -> Int {
         s.unicodeScalars.reduce(0) { n, u in
             let v = u.value
-            return n + ((v >= 0x1F300 && v <= 0x1FAFF) || v == 0x2B1C ? 2 : 1)
+            if v == 0x2009 { return n }  // thin spaces only pad the used-up square
+            return n + ((v >= 0x1F300 && v <= 0x1FAFF) || v == 0x2B1C || v == 0x25A2 ? 2 : 1)
         }
     }
 

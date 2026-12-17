@@ -148,7 +148,9 @@ def adjust(h, light=1.0, cool=0.0):
     return hx(colorsys.hls_to_rgb(hh % 1, min(1, ll * light), ss))
 
 
-FOLD_MIN = 1.3  # every fold is darker than its arc and at least this contrast (WCAG formula) against it
+FOLD_MIN = 1.6  # every fold is darker than its arc and at least this contrast (WCAG formula) against it
+# (raised from 1.3 for the owner, 2026-12-17: the top-left and lower-right shading read too faint)
+MONO_FOLD_MIN = 2.3  # the monochrome fold, raised in proportion (it was about 1.85)
 
 
 def luminance(h):
@@ -177,6 +179,8 @@ SEG_T = {"lseg_far": 0.12, "lseg_near": 0.91, "rseg_near": 0.05, "rseg_far": 0.8
 
 def mono_colors(mode):
     band, seg = MONO[mode]
+    # the gray segments and folds deepened (OKLCH lightness only) to MONO_FOLD_MIN against the band
+    seg = deepen(seg, band, MONO_FOLD_MIN)
     return {"solid1": band, "solid3": band, "purple": seg, "purple_up": seg, "edge": adjust(seg, 0.9),
             "fold1": seg, "fold3": seg, "lseg_far": seg, "lseg_near": seg, "rseg_near": seg, "rseg_far": seg}
 
@@ -496,11 +500,15 @@ if __name__ == "__main__":
                 lr = contrast(col["solid1"], col["fold1"]), contrast(col["solid3"], col["fold3"])
                 darker = luminance(col["fold1"]) < luminance(col["solid1"]) and luminance(col["fold3"]) < luminance(col["solid3"])
                 low = min(low, *lr)
-                assert darker and min(lr) >= FOLD_MIN, (sid, mode, size, lr)
+                floor = MONO_FOLD_MIN if sid == "mono" else FOLD_MIN
+                if not darker or min(lr) < floor - 1e-9:
+                    raise SystemExit(f"fold contrast below {floor}: {sid} {mode} {size} {lr}")
                 rows.append(f"{sid:<18} {mode:<5} {size:<7} {lr[0]:>5.3f} {lr[1]:>5.3f}  {'yes' if darker else 'NO'}")
     with open("fold-contrast.txt", "w") as fh:
         fh.write(f"{'palette':<18} {'tile':<5} {'size':<7} {'left':>5} {'right':>5}  darker\n" + "\n".join(rows) + "\n")
-    print(f"  fold contrast: {len(rows)} rows, lowest {low:.3f}, every fold darker than its arc")
+    low_pal = min(float(r.split()[3]) for r in rows if not r.startswith("mono")) if rows else 0
+    low_pal = min(low_pal, min(float(r.split()[4]) for r in rows if not r.startswith("mono")))
+    print(f"  fold contrast: {len(rows)} rows, lowest palette {low_pal:.3f}, lowest overall {low:.3f}, every fold darker than its arc")
     # the reference's own colors on its own tile, for the overlay check
     with open("out/reference-colors-dark.svg", "w") as fh:
         fh.write(svg([REF_ROLE[1], REF_ROLE[2], REF_ROLE[3]], "dark"))

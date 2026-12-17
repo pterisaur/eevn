@@ -369,7 +369,8 @@ case "undo":
         print("OK: undid \"\(t.change)\" (logged as \(source))")
     } catch { fail("\(error)") }
 case "line":
-    print(chatLine(engine.status(write: false)))
+    let l = chatLine(engine.status(write: false))
+    print(isatty(1) == 1 ? ChatLine.terminalForm(l) : l)
 case "statusline":
     let s = engine.status(write: false)
     if let p = s.plan {
