@@ -3,20 +3,29 @@ import PaceCore
 import SwiftUI
 import TaktiCore
 
-/// The Settings tab's sections, in the sidebar's order, each with its SF Symbol.
+/// The Settings tab's sections, in the sidebar's order, each with its SF Symbol. Four panes
+/// (the owner approved, 2026-12-17): General (with Connection), Pacing (work hours and
+/// pacing), Budget (cap and alerts) and Appearance.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, workHours, pacing, alerts, cap, connection, appearance
+    case general, pacing, budget, appearance
 
     var id: String { rawValue }
+
+    /// A section by name, the older seven names included (workHours, alerts, cap, connection).
+    static func named(_ raw: String) -> SettingsSection? {
+        switch raw {
+        case "workHours": return .pacing
+        case "alerts", "cap": return .budget
+        case "connection": return .general
+        default: return SettingsSection(rawValue: raw)
+        }
+    }
 
     var title: String {
         switch self {
         case .general: return "General"
-        case .workHours: return "Work hours"
         case .pacing: return "Pacing"
-        case .alerts: return "Alerts"
-        case .cap: return "Cap"
-        case .connection: return "Connection"
+        case .budget: return "Budget"
         case .appearance: return "Appearance"
         }
     }
@@ -24,11 +33,8 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "gearshape"
-        case .workHours: return "clock"
-        case .pacing: return "speedometer"
-        case .alerts: return "bell"
-        case .cap: return "gauge.with.needle"
-        case .connection: return "antenna.radiowaves.left.and.right"
+        case .pacing: return "chart.bar"
+        case .budget: return "gauge.with.needle"
         case .appearance: return "paintpalette"
         }
     }
@@ -56,7 +62,7 @@ struct SettingsSidebar: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8)
-                    .frame(height: 26)
+                    .frame(height: 28)
                     .background(RoundedRectangle(cornerRadius: 6).fill(
                         on ? Selection.fill(dark: scheme == .dark) : (hovered == s ? Color.primary.opacity(0.08) : Color.clear)))
                     .contentShape(Rectangle())
@@ -84,8 +90,9 @@ enum Selection {
 }
 
 /// Settings > Appearance (approved design, docs/settings/appearance.png on the palette-review
-/// branch): palette, app icon and menu bar icon. No color or shape name shows on screen; the
-/// names are VoiceOver labels only.
+/// branch): palette and menu bar icon. The app icon is not a setting: it follows the palette
+/// (`AppIcon`). No color or shape name, and no "Default" marker, shows on screen; the names and
+/// which choice is the default are in VoiceOver labels only.
 struct AppearancePane: View {
     @ObservedObject var model: AppModel
     @Environment(\.colorScheme) private var scheme
@@ -98,8 +105,11 @@ struct AppearancePane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             section("Palette") { paletteBox }
-            section("App icon") { iconBox }
             section("Menu bar icon") { menuBarBox }
+        }
+        .coordinateSpace(name: TileFrames.space)
+        .onPreferenceChange(TileFrameKey.self) { v in
+            MainActor.assumeIsolated { if LaunchCheck.testRun { TileFrames.frames = v } }
         }
     }
 
@@ -126,6 +136,16 @@ struct AppearancePane: View {
             .fill(hovered && !selected ? Color.primary.opacity(dark ? 0.08 : 0.05) : Color(hex: dark ? 0x2C2C2E : 0xFFFFFF))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
                 selected ? accent : Color(hex: dark ? 0x3A3A3C : 0xE2E2E2), lineWidth: selected ? 2 : 0.5))
+    }
+
+    /// The selected tile's checkmark. Its 13 pt slot is laid out on every tile, so selecting one
+    /// never changes a tile's size or moves what is inside.
+    func check(_ selected: Bool) -> some View {
+        Image(systemName: "checkmark.circle.fill").font(.system(size: 13))
+            .foregroundStyle(Color.white, accent)
+            .frame(width: 13, height: 13)
+            .opacity(selected ? 1 : 0)
+            .accessibilityHidden(true)
     }
 
     // MARK: Palette
@@ -162,97 +182,23 @@ struct AppearancePane: View {
             guard !selected else { return }
             model.change(isDefault ? "palette set to the default" : "palette changed") { $0.palette = isDefault ? nil : p.id }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Capsule().fill(gradient(p)).frame(height: 10)
-                if isDefault || selected {
-                    HStack {
-                        Text(isDefault ? "Default" : " ").font(.system(size: 11)).foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                        if selected {
-                            Image(systemName: "checkmark.circle.fill").font(.system(size: 13))
-                                .foregroundStyle(Color.white, accent)
-                        }
-                    }
-                    .frame(height: 15)
-                }
+            // The checkmark's slot is always reserved, so every card keeps one size selected or not.
+            HStack(spacing: 10) {
+                // 32 pt cards with a 12 pt bar, as on the approved Appearance image.
+                Capsule().fill(gradient(p)).frame(height: 12)
+                check(selected)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(tileBackground(selected: selected, hovered: hover == key))
             .contentShape(Rectangle())
+            .recordsTileFrame(key)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 ? key : (hover == key ? nil : hover) }
         .accessibilityLabel(isDefault ? "\(p.name), default" : p.name)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-    }
-
-    // MARK: App icon
-
-    var matching: Bool { AppIconChoice.matchesPalette(s.appIcon) }
-
-    var iconBox: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            radioRow("Match palette", "The icon uses the palette above. Default.", on: matching) {
-                model.change("app icon set to match the palette") { $0.appIcon = nil }
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 14) {
-                radioRow("Choose an icon", "Keep one icon whatever the palette.", on: !matching, padded: false) {
-                    guard matching else { return }
-                    let c = AppIconChoice.resolve(saved: nil, palette: s.palette, darkAppearance: dark)
-                    model.change("app icon changed") { $0.appIcon = c.id }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach([false, true], id: \.self) { d in
-                        HStack(spacing: 8) {
-                            ForEach(AppIconChoice.all.filter { $0.dark == d }, id: \.id) { c in iconTile(c) }
-                        }
-                    }
-                }
-                .padding(.leading, 22)
-                Text("The default icon follows your icon and widget style. Others switch between light and dark only.").font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            .padding(14)
-        }
-    }
-
-    func iconTile(_ c: AppIconChoice) -> some View {
-        let selected = AppIconChoice.chosen(s.appIcon) == c
-        let key = "icon:\(c.id)"
-        return Button {
-            guard !selected else { return }
-            model.change("app icon changed") { $0.appIcon = c.id }
-        } label: {
-            IconThumb(choice: c)
-                .frame(width: 44, height: 44)
-                .padding(3)
-                .background(RoundedRectangle(cornerRadius: 10).fill(hover == key && !selected ? Color.primary.opacity(0.07) : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? accent : .clear, lineWidth: 2))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 ? key : (hover == key ? nil : hover) }
-        .accessibilityLabel(c.accessibilityLabel)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-    }
-
-    func radioRow(_ title: String, _ detail: String, on: Bool, padded: Bool = true, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Radio(on: on).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                heading(title, detail)
-                Spacer(minLength: 0)
-            }
-            .padding(padded ? 14 : 0)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityHint(detail)
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     // MARK: Menu bar icon
@@ -298,16 +244,16 @@ struct AppearancePane: View {
             guard !selected else { return }
             model.change("menu bar shape changed") { $0.menuBarMark = g.rawValue }
         } label: {
-            VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                // Directly on the tile, as on the menu bar: no pill behind the item.
                 MenuBarItemView(glyph: g, settings: s, state: .onPace)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: dark ? 0x3A3A3C : 0xE9E9EB)))
-                if g == .bars { Text("Default").font(.system(size: 11)).foregroundStyle(.secondary) }
+                check(selected)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 58)
+            .frame(height: 40)
             .background(tileBackground(selected: selected, hovered: hover == key))
             .contentShape(Rectangle())
+            .recordsTileFrame(key)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 ? key : (hover == key ? nil : hover) }
@@ -330,6 +276,29 @@ struct AppearancePane: View {
     }
 }
 
+/// Test runs only: the laid-out frame of every Appearance tile (palette cards and menu bar
+/// shapes), by key, for the snapshot's same-size check (`Snapshot.tileCheck`).
+@MainActor
+enum TileFrames {
+    static let space = "appearance"
+    static var frames: [String: CGRect] = [:]
+}
+
+struct TileFrameKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+extension View {
+    func recordsTileFrame(_ key: String) -> some View {
+        background(GeometryReader { g in
+            Color.clear.preference(key: TileFrameKey.self, value: [key: g.frame(in: .named(TileFrames.space))])
+        })
+    }
+}
+
 /// A radio button: an accent disc with a white center when on, a hairline ring when off.
 struct Radio: View {
     let on: Bool
@@ -346,27 +315,6 @@ struct Radio: View {
             }
         }
         .frame(width: 16, height: 16)
-    }
-}
-
-/// One of the 18 app icons, drawn from its SVG (or a plain tile if the file is missing).
-struct IconThumb: View {
-    let choice: AppIconChoice
-
-    var body: some View {
-        if let img = IconThumb.cache(choice) {
-            Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-        } else {
-            RoundedRectangle(cornerRadius: 9).fill(Color.secondary.opacity(0.2))
-        }
-    }
-
-    @MainActor private static var images: [String: NSImage] = [:]
-    @MainActor static func cache(_ c: AppIconChoice) -> NSImage? {
-        if let i = images[c.id] { return i }
-        let i = AppIcon.file(c.fileName()).flatMap(NSImage.init(contentsOf:))
-        images[c.id] = i
-        return i
     }
 }
 
@@ -409,9 +357,8 @@ struct MenuBarStrip: View {
         let dark = scheme == .dark
         HStack(spacing: 14) {
             Spacer(minLength: 0)
+            // Directly on the strip, as on the menu bar: no pill behind the item.
             MenuBarItemView(glyph: glyph, settings: settings, state: .onPace)
-                .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08)))
             Text(Self.clock(Date())).font(.system(size: 13)).foregroundStyle(dark ? Color.white : Color.black)
         }
         .padding(.horizontal, 10)

@@ -84,7 +84,7 @@ enum Snapshot {
                     let mode = dark ? "dark" : "light"
                     host(MonthView(model: model).content.padding(16), width: 820, height: 720, dark: dark, to: "\(dir)/\(tag)month-\(mode).png")
                     for sec in SettingsSection.allCases {
-                        host(SettingsView(model: model, section: sec), width: 900, height: sec == .appearance ? 1000 : 600, dark: dark,
+                        host(SettingsView(model: model, section: sec), width: 880, height: 566, dark: dark,
                              to: "\(dir)/\(tag)settings-\(sec.rawValue)-\(mode).png")
                     }
                 }
@@ -119,12 +119,56 @@ enum Snapshot {
                 for dark in [false, true] {
                     hostWindow(model, tab: 1, width: 1130, height: 700, dark: dark, to: "\(dir)/\(tag)window-daysoff-\(dark ? "dark" : "light").png")
                 }
+                tileCheck(model, to: "\(dir)/\(tag)tiles.txt")
                 let add = AddFeedForm(model: model, role: .holidays) {}.frame(width: 350).padding(20)
                 host(add, width: 391, dark: false, to: "\(dir)/\(tag)daysoff-addfeed-light.png")
                 host(add, width: 391, dark: true, to: "\(dir)/\(tag)daysoff-addfeed-dark.png")
             }
             NSApp.terminate(nil)
         }
+    }
+
+    /// Selects each palette and menu bar shape in turn and checks that no tile in the
+    /// Appearance pane changes its frame, and that the tiles of each grid share one height.
+    /// Writes one ok or FAIL line per check, then "result: pass" or "result: fail". Puts the
+    /// two settings back afterward (the fixture's settings.json only).
+    static func tileCheck(_ model: AppModel, to path: String) {
+        let saved = model.settings
+        func layout() -> [String: CGRect] {
+            TileFrames.frames = [:]
+            let hv = NSHostingView(rootView: AppearancePane(model: model).frame(width: 680).fixedSize(horizontal: false, vertical: true))
+            hv.frame = CGRect(x: 0, y: 0, width: 680, height: 1000)
+            hv.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            return TileFrames.frames
+        }
+        var lines: [String] = []
+        var failed = false
+        func check(_ ok: Bool, _ text: String) {
+            lines.append("\(ok ? "ok" : "FAIL") \(text)")
+            if !ok { failed = true }
+        }
+        var states: [(String, (inout TaktiCore.Settings) -> Void)] = []
+        for p in Palette.schemes { states.append(("palette \(p.id)", { $0.palette = p.id == Palette.schemes[0].id ? nil : p.id })) }
+        for g in MenuBarImage.Glyph.allCases { states.append(("shape \(g.rawValue)", { $0.menuBarMark = g.rawValue })) }
+        let base = layout()
+        check(!base.isEmpty, "tiles recorded: \(base.count)")
+        for prefix in ["palette:", "shape:"] {
+            let hs = Set(base.filter { $0.key.hasPrefix(prefix) }.map { Int(($0.value.height * 2).rounded()) })
+            check(hs.count == 1, "\(prefix) one tile height (\(hs.sorted().map { Double($0) / 2 }))")
+        }
+        for (name, set) in states {
+            model.change("tile check: \(name)", set)
+            let f = layout()
+            let moved = base.keys.filter { k in
+                guard let a = base[k], let b = f[k] else { return true }
+                return abs(a.minX - b.minX) > 0.5 || abs(a.minY - b.minY) > 0.5 || abs(a.width - b.width) > 0.5 || abs(a.height - b.height) > 0.5
+            }
+            check(moved.isEmpty, "\(name) selected: every tile frame unchanged\(moved.isEmpty ? "" : " (changed: \(moved.sorted().joined(separator: ", ")))")")
+        }
+        model.change("tile check: restore") { $0.palette = saved.palette; $0.menuBarMark = saved.menuBarMark }
+        lines.append("result: \(failed ? "fail" : "pass")")
+        try? (lines.joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     /// The Details window as the app shows it: a titled window whose toolbar and title come

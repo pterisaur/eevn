@@ -180,8 +180,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Settings > Appearance. The palette id (nil: the default, blue-purple-red; old tan and teal
     /// ids still read through `Palette.scheme`).
     public var palette: String?
-    /// The app icon: nil or "match" follows the palette; otherwise one of the 18 icons by id,
-    /// "<palette id>-light" or "<palette id>-dark" (`AppIconChoice`).
+    /// An app icon pick saved by an earlier build ("<palette id>-light" or "-dark"). No longer a
+    /// setting: read only so launch can clear it (`AppModel.clearOldIconPick`), never shown or set.
     public var appIcon: String?
     /// The menu bar shape (`MenuBarMarkState.shapeNames`). Nil: the app's older `menuBarMark`
     /// default if one was saved, else bars.

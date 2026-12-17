@@ -66,6 +66,7 @@ final class AppModel: ObservableObject {
         DisplayFont.register()
         status = engine.status(write: false)
         recompute()
+        clearOldIconPick()
         loadFixtureCalendars()
         // Test aid: a fixed notification permission for snapshots (smoke runs never ask macOS).
         if smoke, let n = Env.all["TAKTI_NOTIFICATIONS"] { notificationState = NotificationState(state: n, error: nil) }
@@ -178,6 +179,14 @@ final class AppModel: ObservableObject {
             engine.saveLocalReport(rep)
             recompute()
         }
+    }
+
+    /// The app icon is no longer a setting: it always follows the palette. An icon pick saved by
+    /// an earlier build is cleared once, and `AppIcon.apply` (run by `recompute`) has already
+    /// put back the bundle's icon or the palette's.
+    func clearOldIconPick() {
+        guard settings.appIcon != nil else { return }
+        change("app icon pick cleared; the icon follows the palette") { $0.appIcon = nil }
     }
 
     func recompute() {

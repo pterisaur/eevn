@@ -75,7 +75,20 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                case .workHours:
+                group("Connection") {
+                    VStack(spacing: 6) {
+                        ConnectionRow("Source", connection.source)
+                            .help(Redact.addresses(model.status.diagnostics ?? ""))
+                        ConnectionRow("Sign-in", connection.signIn)
+                        ConnectionRow("Last request", connection.request)
+                        if let e = model.status.lastError {
+                            Text(Redact.addresses(e)).font(.system(size: 11)).foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                }
+                case .pacing:
                 group("Work hours (\(Self.zoneName(s.timeZone)) time)") {
                     SettingRow("Start of workday", "Today\u{2019}s allowance starts burning at this time.") {
                         EntryField(text: Fmt.hour(s.hours.start), width: 84, parse: Self.parseHour) { v in setHour(\.start, "start", v) }
@@ -86,16 +99,22 @@ struct SettingsView: View {
                         stepper(s.hours.end, 0.5...24, 0.5) { setHour(\.end, "end", $0) }
                     }
                 }
-                case .pacing:
                 group("Pacing") {
-                    SettingRow("Auto re-pace", "Re-paces once when turned on, then spreads what\u{2019}s left over the remaining workdays at the end of each day, or as soon as you go over today\u{2019}s budget. Hides the Re-pace button.") {
+                    SettingRow("Auto re-pace", "Spreads what\u{2019}s left over the remaining workdays at the end of each day, or as soon as you go over today\u{2019}s budget. Hides the Re-pace button.") {
                         Toggle("", isOn: Binding(get: { s.autoRepace }, set: { on in
                             model.setAutoRepace(on)
                         }))
                         .toggleStyle(CompSwitchStyle(name: "Auto re-pace"))
                     }
                 }
-                case .alerts:
+                case .budget:
+                group("Cap") {
+                    SettingRow("Monthly cap fallback", "Used only when the account reports spend but not its limit.") {
+                        EntryField(text: Money.short(s.capFallbackDollars), width: 84, parse: { Double($0.filter { $0.isNumber || $0 == "." }) }) { setCap($0) }
+                        unit("per month")
+                        stepper(s.capFallbackDollars, 100...10000, 50) { setCap($0) }
+                    }
+                }
                 group("Alerts") {
                     if let n = model.notificationState, !n.allowsAlerts {
                         // Why alerts are silent, with the way to fix it.
@@ -145,28 +164,6 @@ struct SettingsView: View {
                             .toggleStyle(CompSwitchStyle(name: "Low allowance alert"))
                         }
                     }
-                }
-                case .cap:
-                group("Cap") {
-                    SettingRow("Monthly cap fallback", "Used only when the account reports spend but not its limit.") {
-                        EntryField(text: Money.short(s.capFallbackDollars), width: 84, parse: { Double($0.filter { $0.isNumber || $0 == "." }) }) { setCap($0) }
-                        unit("per month")
-                        stepper(s.capFallbackDollars, 100...10000, 50) { setCap($0) }
-                    }
-                }
-                case .connection:
-                group("Connection") {
-                    VStack(spacing: 6) {
-                        ConnectionRow("Source", connection.source)
-                            .help(Redact.addresses(model.status.diagnostics ?? ""))
-                        ConnectionRow("Sign-in", connection.signIn)
-                        ConnectionRow("Last request", connection.request)
-                        if let e = model.status.lastError {
-                            Text(Redact.addresses(e)).font(.system(size: 11)).foregroundStyle(.red)
-                                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
                 }
                 case .appearance:
                 AppearancePane(model: model)

@@ -56,7 +56,6 @@ final class SettingsControlTests: XCTestCase {
         ("public-holidays", "company holidays", "Company Holidays (calendar by URL)"),
         ("no-work-days-file", "none", "none"),
         ("palette", "green-sand-red", "green-sand-red"),
-        ("app-icon", "yellow-orange-red-dark", "yellow-orange-red-dark"),
         ("menu-bar-shape", "gauge", "gauge"),
         ("menu-bar-color", "mono", "mono"),
     ]

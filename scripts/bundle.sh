@@ -25,7 +25,7 @@ cp Fonts/*.ttf Fonts/*-OFL.txt "$APP/Contents/Resources/Fonts/"
 # App icon: the infinity mark from design/icon-infinity/draw.py (python3, text only). The
 # default palette on the light tile becomes AppIcon.icns (scripts/appicon.swift renders each
 # size; the small, solid drawing fills the 16 and 32 px slots). The 36 palette SVGs go into
-# Resources/AppIcons for Settings > Appearance > App icon, which the app applies at launch.
+# Resources/AppIcons: the app shows the chosen palette's icon, applied at launch.
 ICON_PLIST=""
 ICON_SVG=design/icon-infinity/out
 python3 design/icon-infinity/draw.py >/dev/null

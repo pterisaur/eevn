@@ -1,11 +1,12 @@
 import AppKit
 import TaktiCore
 
-/// Settings > Appearance > App icon, applied to the running app. The icons are the SVGs that
+/// The app icon, which follows the chosen palette (it is not a setting), applied to the
+/// running app. The icons are the SVGs that
 /// design/icon-infinity/draw.py writes, copied into Contents/Resources/AppIcons by bundle.sh
 /// (TAKTI_ICONS points at another folder, such as design/icon-infinity/out, for a build run
-/// from the command line). The bundle's own AppIcon.icns is the default palette's icon; a
-/// chosen icon, or "Match palette" with another palette or the dark appearance, is set on
+/// from the command line). The bundle's own AppIcon.icns is the default palette's icon; any
+/// other palette's icon, light or dark with the appearance, is set on
 /// NSApplication.applicationIconImage (which also redraws the Dock tile when one shows), and
 /// set again at every launch, so it survives updates without touching the signed bundle.
 @MainActor
@@ -52,7 +53,7 @@ enum AppIcon {
     /// system appearance change.
     static func apply(_ s: TaktiCore.Settings, dark: Bool, force: Bool = false) {
         // The bundle's own icon (Assets.car) follows Icon and widget style; nothing goes over it.
-        if AppIconChoice.usesBundleIcon(saved: s.appIcon, palette: s.palette) {
+        if AppIconChoice.usesBundleIcon(palette: s.palette) {
             guard force || shown != "bundle" else { return }
             NSApp.applicationIconImage = nil
             NSApp.dockTile.display()
@@ -60,9 +61,9 @@ enum AppIcon {
             setOnBundle(nil)
             return
         }
-        // Anything else is a fixed image: a pick, or another palette's icon for the current
-        // light or dark appearance (re-applied when it changes). It cannot follow Clear or Tinted.
-        let c = AppIconChoice.resolve(saved: s.appIcon, palette: s.palette, darkAppearance: dark)
+        // Any other palette is a fixed image: its icon for the current light or dark
+        // appearance (re-applied when it changes). It cannot follow Clear or Tinted.
+        let c = AppIconChoice.resolve(palette: s.palette, darkAppearance: dark)
         guard force || c.id != shown, let img = image(c) else { return }
         NSApp.applicationIconImage = img
         NSApp.dockTile.display()

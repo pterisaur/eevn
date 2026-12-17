@@ -238,16 +238,6 @@ public enum SettingsControl {
                        s.palette = id
                        return "palette changed"
                    }),
-        SettingKey(name: "app-icon", values: "match (the palette), or an icon id like blue-purple-red-light or blue-purple-red-dark",
-                   get: { s, _ in AppIconChoice.chosen(s.appIcon)?.id ?? AppIconChoice.match },
-                   set: { s, v, _ in
-                       if v.lowercased() == AppIconChoice.match || v.lowercased() == "default" { s.appIcon = nil; return "app icon set to match the palette" }
-                       guard let c = AppIconChoice.chosen(v.lowercased()) else {
-                           throw FetchError("No icon called \(v). Use match, or a palette id followed by -light or -dark.")
-                       }
-                       s.appIcon = c.id
-                       return "app icon changed"
-                   }),
         SettingKey(name: "menu-bar-shape", values: MenuBarMarkState.shapeNames.joined(separator: ", "),
                    get: { s, _ in MenuBarMarkState.shapeName(setting: s.menuBarMark, legacy: nil) },
                    set: { s, v, _ in
