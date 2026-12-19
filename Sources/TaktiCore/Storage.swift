@@ -1,7 +1,8 @@
 import Foundation
 import PaceCore
 
-/// Where Takti keeps its files: ~/Library/Application Support/Takti,
+/// Where Eevn keeps its files: ~/Library/Application Support/Takti (the folder kept
+/// its name through the Eevn rename; see Brand.dataFolderName),
 /// or $TAKTI_HOME when set (tests use that).
 public struct Paths: Sendable {
     public let root: URL
@@ -13,7 +14,7 @@ public struct Paths: Sendable {
             self.root = URL(fileURLWithPath: env)
         } else {
             self.root = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Application Support/\(Brand.name)")
+                .appendingPathComponent("Library/Application Support/\(Brand.dataFolderName)")
         }
     }
 
@@ -42,7 +43,7 @@ public struct Paths: Sendable {
 
     public func ensure() {
         let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
-        if root.standardizedFileURL == support.appendingPathComponent(Brand.name).standardizedFileURL {
+        if root.standardizedFileURL == support.appendingPathComponent(Brand.dataFolderName).standardizedFileURL {
             Self.migrate(support: support, to: root)
         }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -148,7 +149,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var hours: WorkHours = .standard
     public var daysOff = DaysOff()
     /// A no-work-days.json to import days off from, read fresh on every update. None by
-    /// default; set one with `takti settings set no-work-days-file PATH`.
+    /// default; set one with `eevn settings set no-work-days-file PATH`.
     public var noWorkDaysFile: String?
     /// Used only when the account's dollar cap cannot be read and the CodexBar
     /// snapshot percentage is the fallback.
@@ -192,6 +193,21 @@ public struct Settings: Codable, Equatable, Sendable {
     public var menuBarColor: String? = Settings.newInstallMenuBarColor
     public static let newInstallMenuBarColor = "palette"
     public static let existingInstallMenuBarColor = "mono"
+    /// The first day of each week in the Days off calendar and This month, as a Calendar
+    /// weekday (1 Sunday ... 7 Saturday). Sunday unless set.
+    public var weekStart: Int = 1
+    /// The regular days off each week, as Calendar weekdays, sorted. Saturday and Sunday
+    /// unless set. Never all seven (that would leave no workdays).
+    public var regularDaysOff: [Int] = [1, 7]
+
+    /// `regularDaysOff` as the set the pace math uses (all seven falls back to the weekend).
+    public var regularDaysOffSet: Set<Int> { WorkCalendar.validDaysOff(Set(regularDaysOff)) }
+
+    /// What the calendar calls a regular day off: "Weekend" for Saturday and Sunday.
+    public var regularDayOffWord: String { regularDaysOffSet == WorkCalendar.weekend ? "Weekend" : "Regular day off" }
+
+    /// One of the regular days off.
+    public func isRegularDayOff(_ iso: String) -> Bool { WorkCalendar.isRegularDayOff(iso, regularDaysOffSet) }
 
     public init() {}
 
@@ -219,6 +235,10 @@ public struct Settings: Codable, Equatable, Sendable {
         appIcon = try c.decodeIfPresent(String.self, forKey: .appIcon)
         menuBarMark = try c.decodeIfPresent(String.self, forKey: .menuBarMark)
         menuBarColor = try c.decodeIfPresent(String.self, forKey: .menuBarColor) ?? Settings.existingInstallMenuBarColor
+        if let w = try c.decodeIfPresent(Int.self, forKey: .weekStart), (1...7).contains(w) { weekStart = w }
+        if let d = try c.decodeIfPresent([Int].self, forKey: .regularDaysOff) {
+            regularDaysOff = Array(WorkCalendar.validDaysOff(Set(d))).sorted()
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -242,11 +262,14 @@ public struct Settings: Codable, Equatable, Sendable {
         try c.encodeIfPresent(appIcon, forKey: .appIcon)
         try c.encodeIfPresent(menuBarMark, forKey: .menuBarMark)
         try c.encodeIfPresent(menuBarColor, forKey: .menuBarColor)
+        try c.encode(weekStart, forKey: .weekStart)
+        try c.encode(regularDaysOff, forKey: .regularDaysOff)
     }
 
     enum CodingKeys: String, CodingKey {
         case hours, daysOff, noWorkDaysFile, capFallbackDollars, baseline, alertThresholds, driftAlertWorkdays, autoRepace, holidayCalendarID, lowAllowanceAlert, dayOffKeywords, daysOffCalendarIDs, timeZoneID, openAtLogin, dayOffLabels
         case palette, appIcon, menuBarMark, menuBarColor
+        case weekStart, regularDaysOff
     }
 
     /// The chosen palette (the default for none or an unknown id).
@@ -265,8 +288,10 @@ public struct Settings: Codable, Equatable, Sendable {
     /// "Work this day anyway" is `daysOff.removed`, which wins over every source.
     /// Half days: set by hand, or from a calendar event titled "half day" (`calendarHalf`).
     public func calendar(now: Date = Date(), holidays: Set<String> = [], calendarHalf: Set<String> = []) -> WorkCalendar {
-        let r = daysOff.resolve(higher: holidays, file: importedDaysOff(), calendarHalf: calendarHalf)
-        return WorkCalendar(timeZone: timeZone, hours: hours, daysOff: r.off, halfDays: r.half)
+        let r = daysOff.resolve(higher: holidays, file: importedDaysOff(), calendarHalf: calendarHalf,
+                                regularDaysOff: regularDaysOffSet)
+        return WorkCalendar(timeZone: timeZone, hours: hours, daysOff: r.off, halfDays: r.half,
+                            regularDaysOff: regularDaysOffSet)
     }
 }
 

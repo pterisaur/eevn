@@ -3,77 +3,28 @@ import TaktiCore
 import PaceCore
 import SwiftUI
 
+/// The This month window: the month's daily spend and logged cost, titled "This month" in a
+/// transparent title bar, with the Settings gear beside the Table switch. Days off, Settings
+/// and the changelog live in the Settings window.
 struct DetailsWindow: View {
     @ObservedObject var model: AppModel
-    @State private var tab: Int
     @Environment(\.colorScheme) private var scheme
 
-    init(model: AppModel, tab: Int = 0) {
+    init(model: AppModel) {
         self.model = model
-        _tab = State(initialValue: tab)
     }
-
-    static let tabs = ["This month", "Days off", "Settings", "Changes"]
 
     var body: some View {
-        page
-            .frame(minWidth: 1000, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity, alignment: .topLeading)
-            .background(SettingsView.contentBackground(dark: scheme == .dark))
-            .environment(\.palette, model.settings.scheme)
-            .toolbar {
-                ToolbarItem(placement: .principal) { tabPicker }
-            }
-            .navigationTitle("")
-            .background(TitlebarName())
-    }
-
-    /// The comp's tab strip: a segmented control in the title bar.
-    var tabPicker: some View {
-        Picker("Section", selection: $tab) {
-            ForEach(Self.tabs.indices, id: \.self) { i in Text(Self.tabs[i]).tag(i) }
+        VStack(spacing: 0) {
+            SettingsView.contentBackground(dark: scheme == .dark).frame(height: WindowChrome.titleBar)
+            MonthView(model: model).padding(.horizontal, 16).padding(.bottom, 16)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(minWidth: 900, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity, alignment: .topLeading)
+        .background(SettingsView.contentBackground(dark: scheme == .dark))
+        .environment(\.palette, model.settings.scheme)
+        .navigationTitle("This month")
     }
-
-    @ViewBuilder var page: some View {
-        switch tab {
-        case 1: DaysOffView(model: model)
-        case 2: SettingsView(model: model)
-        case 3: ChangesView(model: model).padding(16)
-        default: MonthView(model: model).padding(16)
-        }
-    }
-}
-
-/// The app's name at the top right of the title bar, as in the comp (a trailing title bar
-/// accessory; toolbar items on macOS 14 cannot pin to the far right).
-struct TitlebarName: NSViewRepresentable {
-    final class Host: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let w = window, !w.titlebarAccessoryViewControllers.contains(where: { $0.identifier?.rawValue == "takti-name" }) else { return }
-            let label = NSTextField(labelWithString: Brand.name)
-            label.font = .systemFont(ofSize: 13)
-            label.textColor = .secondaryLabelColor
-            let size = label.fittingSize
-            // As tall as the title bar, so the name centers on the tab strip.
-            let barH = max(28, w.frame.height - w.contentLayoutRect.height)
-            let box = NSView(frame: NSRect(x: 0, y: 0, width: size.width + 20, height: barH))
-            label.frame = NSRect(x: 4, y: (barH - size.height) / 2, width: size.width, height: size.height)
-            label.autoresizingMask = [.minYMargin, .maxYMargin]
-            box.addSubview(label)
-            let vc = NSTitlebarAccessoryViewController()
-            vc.identifier = NSUserInterfaceItemIdentifier("takti-name")
-            vc.view = box
-            vc.layoutAttribute = .trailing
-            w.addTitlebarAccessoryViewController(vc)
-        }
-    }
-
-    func makeNSView(context: Context) -> NSView { Host() }
-    func updateNSView(_ v: NSView, context: Context) {}
 }
 
 /// A label and a Semibold value with tabular figures.
@@ -109,6 +60,10 @@ struct MonthView: View {
     }
 
     var points: [DayPoint] { model.series }
+    /// The rest of the month after today: future workdays at their budget, in the unspent gray.
+    var future: [FutureDay] { model.status.plan.map { MonthRest.days(plan: $0) } ?? [] }
+    var allDays: [String] { points.map(\.date) + future.map(\.date) }
+    var todayDate: String? { points.first { $0.isToday }?.date }
 
     var body: some View {
         ScrollView { content }
@@ -120,6 +75,7 @@ struct MonthView: View {
                 Text("Daily spend").font(.headline)
                 Spacer()
                 Toggle("Table", isOn: $showTable).toggleStyle(.switch).controlSize(.small)
+                GearButton { SettingsFront.show(model: model) }
             }
             if model.status.reading != nil { let d = model.status.display
                 ValueRow(label: "Monthly cap", value: "\(d.capUsed) \u{2022} resets \(d.resets)")
@@ -137,8 +93,9 @@ struct MonthView: View {
                 dayTable
             } else {
                 detailsCaption
-                chart
-                if let c = model.chart { ChartLegend(model: c) }
+                // A stale reading fades the chart and its legend together, as in the popover.
+                chart.opacity(model.status.stale ? 0.45 : 1)
+                if let c = model.chart { ChartLegend(model: c, faded: model.status.stale) }
             }
             HStack(alignment: .top, spacing: 24) {
                 loggedCostCard.frame(maxWidth: .infinity, alignment: .topLeading)
@@ -162,6 +119,15 @@ struct MonthView: View {
                 RectangleMark(x: .value("Day", p.date), yStart: nil, yEnd: nil, width: .ratio(1))
                     .foregroundStyle(Color.secondary.opacity(0.08))
             }
+            ForEach(future.filter { !$0.isWorkday }) { f in
+                RectangleMark(x: .value("Day", f.date), yStart: nil, yEnd: nil, width: .ratio(1))
+                    .foregroundStyle(Color.secondary.opacity(0.08))
+            }
+            ForEach(future.filter { $0.isWorkday }) { f in
+                BarMark(x: .value("Day", f.date), y: .value("Budget", f.budget), width: .ratio(0.7))
+                    .foregroundStyle(Theme(scheme, palette).unspent)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
+            }
             ForEach(points) { p in
                 BarMark(x: .value("Day", p.date), y: .value("Spent", p.dollars), width: .ratio(0.7))
                     .foregroundStyle(color(p))
@@ -180,7 +146,7 @@ struct MonthView: View {
                    let x = proxy.position(forX: p.date), let y0 = proxy.position(forY: 0.0),
                    let y1 = proxy.position(forY: p.dollars) {
                     // The hovered bar's outline, the bar's own size (0.7 of its slot): nothing moves.
-                    let w = plot.width / CGFloat(max(1, points.count)) * 0.7
+                    let w = plot.width / CGFloat(max(1, allDays.count)) * 0.7
                     let h = max(2, y0 - y1)
                     UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
                         .strokeBorder(Color.primary.opacity(0.55), lineWidth: 1)
@@ -190,11 +156,26 @@ struct MonthView: View {
                 }
             }
         }
-        .chartXScale(domain: points.map(\.date))
+        .chartXScale(domain: allDays)
         .chartXSelection(value: $selected)
         .chartXAxis {
             AxisMarks(values: labeledDays) { v in
-                AxisValueLabel { if let d = v.as(String.self) { Text(shortDay(d)) } }
+                AxisValueLabel {
+                    if let d = v.as(String.self) {
+                        if d == todayDate {
+                            // Today: its day number with the today dot under it, both the
+                            // primary label color (the number stays in line with the others).
+                            let t = Theme(scheme, palette)
+                            VStack(spacing: 2) {
+                                Text(shortDay(d)).foregroundStyle(t.todayDot)
+                                Circle().fill(t.todayDot).frame(width: 4, height: 4)
+                            }
+                            .accessibilityLabel("Today, \(shortDay(d))")
+                        } else {
+                            Text(shortDay(d))
+                        }
+                    }
+                }
             }
         }
         .chartYAxis {
@@ -266,7 +247,7 @@ struct MonthView: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(WindowColors.group(scheme == .dark)))
     }
 
     static func tokens(_ n: Double) -> String {
@@ -293,13 +274,14 @@ struct MonthView: View {
     /// The plot is the chart minus the y-axis labels (about 44 pt).
     var axisStep: Int {
         let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        let widest = points.map { (shortDay($0.date) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return AxisLabels.step(count: points.count, plotWidth: Double(chartWidth - 44), labelWidth: Double(widest))
+        let widest = allDays.map { (shortDay($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return AxisLabels.step(count: allDays.count, plotWidth: Double(chartWidth - 44), labelWidth: Double(widest))
     }
 
     var labeledDays: [String] {
-        let today = points.firstIndex { $0.isToday }
-        return AxisLabels.indices(count: points.count, step: axisStep, today: today).map { points[$0].date }
+        let days = allDays
+        let today = todayDate.flatMap { days.firstIndex(of: $0) }
+        return AxisLabels.indices(count: days.count, step: axisStep, today: today).map { days[$0] }
     }
 
     func shortDay(_ iso: String) -> String { String(iso.suffix(2)).replacingOccurrences(of: "^0", with: "", options: .regularExpression) }
@@ -307,32 +289,42 @@ struct MonthView: View {
 
 // MARK: - Change log with undo
 
-struct ChangesView: View {
-    @ObservedObject var model: AppModel
+/// The changelog as a plain table: no zebra stripes, rows split by 1 pt lines in the strong
+/// separator color, a matching border, no line under the last row, and every cell in the
+/// primary text color.
+struct ChangesTable: View {
+    let changes: [ChangeEntry]
+    let undone: Set<String>
+    @Environment(\.colorScheme) private var scheme
+
+    var line: Color { scheme == .dark ? Color(hex: 0x525252) : Color(hex: 0xD1D1D1) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                if let u = model.undoable {
-                    Text("Last change: \(u.change) (\(u.source))").font(.callout).lineLimit(1)
-                } else {
-                    Text("Nothing to undo.").font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Undo") { model.undo() }.disabled(model.undoable == nil)
-            }
-            let undone = Set(model.changes.compactMap(\.undoes))
-            Table(model.changes.reversed()) {
-                TableColumn("When") { c in Text(c.at, format: .dateTime.month(.abbreviated).day().hour().minute()) }
-                    .width(min: 110, ideal: 130)
-                TableColumn("Who") { c in Text(c.source) }.width(min: 50, ideal: 60)
-                TableColumn("Change") { c in
-                    Text(c.change).strikethrough(undone.contains(c.id)).foregroundStyle(undone.contains(c.id) ? .secondary : .primary)
+        ScrollView {
+            VStack(spacing: 0) {
+                row(Text("When"), Text("Who"), Text("Change")).fontWeight(.semibold)
+                ForEach(changes) { c in
+                    line.frame(height: 1)
+                    row(Text(c.at, format: .dateTime.month(.abbreviated).day().hour().minute()),
+                        Text(ChangelogSheet.column(c.source)),
+                        Text(c.change).strikethrough(undone.contains(c.id)))
                 }
             }
-            Text("Changes from the app, the takti command and Claude all land here. Undo steps back one change at a time.")
-                .font(.caption).foregroundStyle(.secondary)
         }
+        .foregroundStyle(.primary)
+        .background(WindowColors.group(scheme == .dark))
+        .overlay(Rectangle().strokeBorder(line, lineWidth: 1))
+    }
+
+    func row(_ when: Text, _ who: Text, _ change: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            when.frame(width: 130, alignment: .leading)
+            who.frame(width: 120, alignment: .leading)
+            change.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 }
 

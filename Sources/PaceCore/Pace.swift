@@ -31,7 +31,7 @@ public enum PaceState: String, Codable, Sendable, CaseIterable {
 public enum PlanMode: String, Codable, Sendable {
     /// The month's even share: cap divided by its workdays.
     case even
-    /// A manual re-pace (Re-pace button, `takti repace`).
+    /// A manual re-pace (Re-pace button, `eevn repace`).
     case repaced
     /// Auto re-pace at the end of the previous workday.
     case autoEndOfDay
@@ -80,7 +80,8 @@ public struct PlanResult: Codable, Equatable, Sendable {
     public var cap: Double
     /// cap / the month's workdays. Sets the height scale; never changes within a month.
     public var originalShare: Double
-    /// The current plan share for every remaining workday (the even-share line).
+    /// The current plan share for every remaining workday. Not the chart's even-share line,
+    /// which is drawn at `originalShare` and never moves with a re-pace.
     public var share: Double
     public var mode: PlanMode
     public var isWorkday: Bool

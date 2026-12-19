@@ -18,7 +18,7 @@ for s in $states; do
   details=0
   [[ $s == onpace ]] && details=1
   TAKTI_HOME="$H" TAKTI_NOW="$NOW" TAKTI_SMOKE=1 TAKTI_SNAPSHOT="$OUT" TAKTI_SNAPSHOT_TAG="$s" \
-    TAKTI_SNAPSHOT_DETAILS=$details build/Takti.app/Contents/MacOS/Takti > "$H/app.log" 2>&1
+    TAKTI_SNAPSHOT_DETAILS=$details build/Eevn.app/Contents/MacOS/Eevn > "$H/app.log" 2>&1
   TAKTI_HOME="$H" TAKTI_NOW="$NOW" build/takti line > "$OUT/$s-line.txt" 2>&1
   TAKTI_HOME="$H" TAKTI_NOW="$NOW" build/takti statusline >> "$OUT/$s-line.txt" 2>&1
   rm -rf "$H"

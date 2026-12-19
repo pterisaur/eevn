@@ -1,4 +1,4 @@
-"""Seed a Takti home that matches one comp state. Not used by the app.
+"""Seed an Eevn home that matches one comp state. Not used by the app.
 
 Usage: python3 scripts/comp-fixture.py HOME STATE
 States: behind, onpace, farahead, mostly, stale, capused, auto, firstrun, newmonth, tall.

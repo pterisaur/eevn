@@ -12,16 +12,16 @@ EOF
 echo "{\"t\":\"$Y\",\"used\":560,\"limit\":1000,\"source\":\"oauth\"}" > "$H/history.jsonl"
 echo "{\"t\":\"$NOW\",\"used\":600,\"limit\":1000,\"source\":\"oauth\"}" >> "$H/history.jsonl"
 export TAKTI_HOME="$H" TAKTI_SMOKE=1
-build/Takti.app/Contents/MacOS/Takti > "$H/app.log" 2>&1 &
+build/Eevn.app/Contents/MacOS/Eevn > "$H/app.log" 2>&1 &
 PID=$!
 sleep 6
 if kill -0 $PID 2>/dev/null; then echo "app: running after 6s"; else echo "app: EXITED"; cat "$H/app.log"; fi
 [ -f "$H/status.json" ] && echo "status.json: written" || echo "status.json: MISSING"
-build/takti status
-build/takti dayoff add 2026-12-18 --source claude
-build/takti hours 8:30 17
+build/eevn status
+build/eevn dayoff add 2026-12-18 --source claude
+build/eevn hours 8:30 17
 sleep 1
-build/takti status --json | head -30
-build/takti log
+build/eevn status --json | head -30
+build/eevn log
 kill $PID 2>/dev/null
 echo "files in $H"

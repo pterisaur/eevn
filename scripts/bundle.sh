@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds a Release Takti.app (ad-hoc signed) and the takti CLI into build/.
+# Builds a Release Eevn.app (ad-hoc signed) and the eevn CLI into build/.
 set -e
 cd "${0:A:h}/.."
 NAME=$(sed -n 's/.*static let name = "\(.*\)".*/\1/p' Sources/TaktiCore/Brand.swift)
@@ -19,6 +19,7 @@ cp "$BIN/takti" "$APP/Contents/Helpers/$CLI"
 cp -R plugin "$APP/Contents/Resources/ClaudePlugin/plugin"
 cp .claude-plugin/marketplace.json "$APP/Contents/Resources/ClaudePlugin/.claude-plugin/marketplace.json"
 ln -sf "$CLI" build/hiljaa
+ln -sf "$CLI" build/takti
 mkdir -p "$APP/Contents/Resources/Fonts"
 cp Fonts/*.ttf Fonts/*-OFL.txt "$APP/Contents/Resources/Fonts/"
 
@@ -76,11 +77,11 @@ $ICON_PLIST
 </dict></plist>
 EOF
 # Signing: the stable local identity when this Mac has it, so the keychain and macOS privacy
-# settings keep recognizing Takti across builds; ad-hoc otherwise. The hardened runtime needs
+# settings keep recognizing Eevn across builds; ad-hoc otherwise. The hardened runtime needs
 # the calendars entitlement for EventKit. TAKTI_ADHOC=1 forces ad-hoc signing (the build
 # shared with others: the local identity's private key never leaves this Mac).
 SIGN_ID="Hiljaa Local Signing"
-ENT=$(mktemp -d)/Takti.entitlements
+ENT=$(mktemp -d)/Eevn.entitlements
 cat > "$ENT" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

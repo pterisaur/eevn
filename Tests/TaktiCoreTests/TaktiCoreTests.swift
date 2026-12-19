@@ -7,7 +7,7 @@ final class TaktiCoreTests: XCTestCase {
     var engine: Engine!
 
     override func setUp() {
-        dir = FileManager.default.temporaryDirectory.appendingPathComponent("takti-\(UUID().uuidString)")
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("eevn-\(UUID().uuidString)")
         engine = Engine(paths: Paths(root: dir))
         try? engine.settingsStore.mutate(source: "test", change: "no imports") { $0.noWorkDaysFile = "" }
     }
@@ -128,7 +128,7 @@ final class TaktiCoreTests: XCTestCase {
         let n = engine.status(now: d("2026-12-11T19:01:00Z")).notifications
         XCTAssertEqual(n?.state, "denied")
         XCTAssertEqual(n?.allowsAlerts, false)
-        XCTAssertEqual(n?.summary, "notifications are turned off for Takti; allow them in System Settings \u{203A} Notifications \u{203A} Takti")
+        XCTAssertEqual(n?.summary, "notifications are turned off for Eevn; allow them in System Settings \u{203A} Notifications \u{203A} Eevn")
     }
 
     func testSkipReasonsOffDayAndStale() {

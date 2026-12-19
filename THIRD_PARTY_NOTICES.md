@@ -2,7 +2,7 @@
 
 ## CodexBar
 
-Parts of Takti's usage reading are adapted from CodexBar: the no-prompt keychain query, the OAuth usage response format and the CodexBar widget snapshot format.
+Parts of Eevn's usage reading are adapted from CodexBar: the no-prompt keychain query, the OAuth usage response format and the CodexBar widget snapshot format.
 
 MIT License
 

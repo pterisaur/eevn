@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 import TaktiCore
 
-/// The menu bar panel: a borderless, non-activating panel drawn by Takti, so it has the comp's
+/// The menu bar panel: a borderless, non-activating panel drawn by Eevn, so it has the comp's
 /// 12 pt corners, its own soft shadow, and no edge at all. The window is larger than the
 /// content by the shadow's room (PanelChrome margins); the content sits inset in it.
 final class TaktiPanel: NSPanel {
@@ -138,7 +138,7 @@ final class PanelController: NSObject {
             b.sendAction(on: [.leftMouseDown, .rightMouseDown])
             b.imagePosition = .imageLeft
         }
-        item.autosaveName = Env.all["TAKTI_SMOKE"] == "1" ? "takti-status-test" : "takti-status"
+        item.autosaveName = Env.all["TAKTI_SMOKE"] == "1" ? "eevn-status-test" : "eevn-status"
         updateItem()
         sink = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateItem() }
@@ -147,7 +147,7 @@ final class PanelController: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.hideOtherItems() }
     }
 
-    /// Takti shows one item: any other status item in this process (the never-inserted
+    /// Eevn shows one item: any other status item in this process (the never-inserted
     /// MenuBarExtra's, which saved visibility from an older build can bring back) is hidden.
     func hideOtherItems() {
         for w in NSApp.windows where String(describing: type(of: w)).contains("StatusBarWindow") {
@@ -215,7 +215,7 @@ final class PanelController: NSObject {
         panel.orderOut(nil)
         state = .closed
         item.button?.highlight(false)
-        // Focus goes back where it was: another Takti window, or (the panel never activates
+        // Focus goes back where it was: another Eevn window, or (the panel never activates
         // the app) the app that was in front.
         if let w = previousKey, w.isVisible { w.makeKey() }
         previousKey = nil
@@ -234,7 +234,7 @@ final class PanelController: NSObject {
                                                      handler: { [weak self] _ in
             Task { @MainActor in self?.handle(.outsideClick) }
         }) { monitors.append(m) }
-        // Clicks in Takti's own other windows; not the panel, not the status item (it toggles).
+        // Clicks in Eevn's own other windows; not the panel, not the status item (it toggles).
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] ev in
             guard let self else { return ev }
             if ev.window === self.panel {
@@ -261,14 +261,14 @@ final class PanelController: NSObject {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.handle(.screensChanged) }
         })
-        // Another Takti window coming forward (Details, Settings).
+        // Another Eevn window coming forward (Details, Settings).
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
             Task { @MainActor in
                 guard let self, let w = n.object as? NSWindow, w !== self.panel, !(w is NSPanel && w.className.contains("StatusBar")) else { return }
                 self.handle(.outsideClick)
             }
         })
-        // A menu opening: Takti's own (NSMenu), or any app's, menu bar items included (the
+        // A menu opening: Eevn's own (NSMenu), or any app's, menu bar items included (the
         // system-wide menu tracking notification).
         observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.handle(.otherMenuOpened) }

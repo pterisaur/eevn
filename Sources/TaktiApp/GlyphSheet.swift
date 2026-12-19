@@ -40,7 +40,7 @@ enum GlyphSheet {
     }
 
     /// A menu bar strip as it sits on the author's Mac: CodexBar's Claude item (the same spark,
-    /// icon only, as CodexBar shows it by default here) next to Takti's item, between other
+    /// icon only, as CodexBar shows it by default here) next to Eevn's item, between other
     /// status icons. Light and dark bars, each at 1x and 2x.
     static func writeClaudeStrip(to path: String) {
         let bars: [(String, NSColor, NSColor)] = [
@@ -56,7 +56,7 @@ enum GlyphSheet {
             NSColor.white.setFill()
             NSRect(x: 0, y: 0, width: W, height: H).fill()
             let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.darkGray]
-            NSAttributedString(string: "Left: CodexBar's Claude mark size (1.4x the old Takti mark, measured from a screenshot). Right: Takti.", attributes: small)
+            NSAttributedString(string: "Left: CodexBar's Claude mark size (1.4x the old Eevn mark, measured from a screenshot). Right: Eevn.", attributes: small)
                 .draw(at: NSPoint(x: labelW + pad, y: 4))
             var y: CGFloat = 22
             for (name, bg, ink, s) in rows {
@@ -81,7 +81,7 @@ enum GlyphSheet {
                 ink.setFill()
                 ClaudeSpark.path(in: NSRect(x: x, y: y + (stripH * s - cbSide) / 2, width: cbSide, height: cbSide)).fill()
                 x += cbSide + 14 * s
-                // Takti: the spark, the 4 pt gap, then the amount.
+                // Eevn: the spark, the 4 pt gap, then the amount.
                 let hi = tinted(spark, ink)
                 hi.draw(in: NSRect(x: x, y: y + (stripH * s - 16 * s) / 2, width: hi.size.width * s, height: 16 * s))
                 x += hi.size.width * s

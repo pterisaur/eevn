@@ -1,8 +1,8 @@
 import Foundation
 import TaktiCore
 
-/// Settings > General > "Command line and Claude Code": copies the `takti` command that ships
-/// inside Takti.app (Contents/Helpers/takti) to ~/.local/bin/takti, links it into the first
+/// Settings > General > "Command line and Claude Code": copies the `eevn` command that ships
+/// inside Eevn.app (Contents/Helpers/takti) to ~/.local/bin/eevn, links it into the first
 /// folder on the default PATH that is writable without a password (Homebrew's, then
 /// /usr/local/bin), and puts the Claude Code plugin (pace line, /pace, apply-days-off skill)
 /// in ~/.local/share/takti for Claude Code to add. Done by the app, not by a script in the
@@ -13,6 +13,7 @@ enum CommandInstall {
     static var helper: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(Brand.cliName)") }
     static var pluginSource: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/ClaudePlugin") }
     static var target: URL { home.appendingPathComponent(".local/bin/\(Brand.cliName)") }
+    static var aliasTarget: URL { home.appendingPathComponent(".local/bin/\(Brand.aliasCLIName)") }
     static var pluginTarget: URL { home.appendingPathComponent(".local/share/takti") }
     static let pathFolders = ["/opt/homebrew/bin", "/usr/local/bin"]
 
@@ -34,6 +35,10 @@ enum CommandInstall {
             }
             try fm.copyItem(at: helper, to: target)
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+            // The older name (takti) becomes a link to this copy, so scripts and status lines
+            // written for it run the new command. It replaces the old copy this app installed.
+            try? fm.removeItem(at: aliasTarget)
+            try fm.createSymbolicLink(atPath: aliasTarget.path, withDestinationPath: Brand.cliName)
         } catch {
             return "Couldn\u{2019}t install the command: \(error.localizedDescription)"
         }
@@ -44,6 +49,11 @@ enum CommandInstall {
             if fm.fileExists(atPath: link.path) && existing == nil { break } // a real file there: leave it alone
             try? fm.removeItem(at: link)
             if (try? fm.createSymbolicLink(at: link, withDestinationURL: target)) != nil { where_ += ", linked from \(d)" }
+            let alias = URL(fileURLWithPath: d).appendingPathComponent(Brand.aliasCLIName)
+            if !fm.fileExists(atPath: alias.path) || (try? fm.destinationOfSymbolicLink(atPath: alias.path)) != nil {
+                try? fm.removeItem(at: alias)
+                try? fm.createSymbolicLink(at: alias, withDestinationURL: target)
+            }
             break
         }
         var plugin = ""

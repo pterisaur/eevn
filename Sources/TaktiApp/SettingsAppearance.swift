@@ -7,15 +7,14 @@ import TaktiCore
 /// (the owner approved, 2026-12-17): General (with Connection), Pacing (work hours and
 /// pacing), Budget (cap and alerts) and Appearance.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, pacing, budget, appearance
+    case general, pacing, daysOff, appearance
 
     var id: String { rawValue }
 
-    /// A section by name, the older seven names included (workHours, alerts, cap, connection).
+    /// A section by name, older names included (workHours, alerts, cap, budget, connection).
     static func named(_ raw: String) -> SettingsSection? {
         switch raw {
-        case "workHours": return .pacing
-        case "alerts", "cap": return .budget
+        case "workHours", "alerts", "cap", "budget": return .pacing
         case "connection": return .general
         default: return SettingsSection(rawValue: raw)
         }
@@ -25,7 +24,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "General"
         case .pacing: return "Pacing"
-        case .budget: return "Budget"
+        case .daysOff: return "Days off"
         case .appearance: return "Appearance"
         }
     }
@@ -33,8 +32,8 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "gearshape"
-        case .pacing: return "chart.bar"
-        case .budget: return "gauge.with.needle"
+        case .pacing: return "metronome"
+        case .daysOff: return "calendar"
         case .appearance: return "paintpalette"
         }
     }
@@ -75,7 +74,7 @@ struct SettingsSidebar: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
-        .padding(.top, 12)
+        .padding(.top, 48)
     }
 }
 
@@ -119,7 +118,7 @@ struct AppearancePane: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 2)
             VStack(alignment: .leading, spacing: 0) { content() }
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: dark ? 0x2C2C2E : 0xFFFFFF)))
+                .background(RoundedRectangle(cornerRadius: 8).fill(WindowColors.group(dark)))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: dark ? 0x3A3A3C : 0xDCDCDC), lineWidth: 0.5))
         }
     }
@@ -163,7 +162,11 @@ struct AppearancePane: View {
                         }
                     }
                 }
-                PalettePreview(palette: previewPalette)
+                // Labeled "Preview", like the menu bar preview below.
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Preview", nil)
+                    PalettePreview(palette: previewPalette)
+                }
             }
         }
         .padding(14)

@@ -198,10 +198,55 @@ final class ChatAndDisplayTests: XCTestCase {
 
     // MARK: Popover words for the comp states
 
+    /// Ahead by more workdays than the month has left reads as the workdays left, always a count.
+    func testNeverMoreWorkdaysAheadThanLeft() {
+        let p = plan(before: 1180, spent: 140)
+        XCTAssertGreaterThan(p.workdaysDelta, p.workdaysLeft)
+        XCTAssertEqual(words(p).stateWords, "\(Rounded.workdaysLeft(p.workdaysLeft)) workdays ahead of pace")
+    }
+
+    /// The Details chart's rest of the month: every day after today through Dec 31, the future
+    /// workdays with their budgets, weekends as days off.
+    func testMonthRestRunsToTheMonthEnd() {
+        let p = plan(before: 12 * Self.share, spent: 27)
+        let rest = MonthRest.days(plan: p)
+        XCTAssertEqual(rest.first?.date, "2026-12-18")
+        XCTAssertEqual(rest.last?.date, "2026-12-31")
+        XCTAssertEqual(rest.count, 14)
+        XCTAssertEqual(rest.filter(\.isWorkday).map(\.date), p.futureWorkdays)
+        XCTAssertEqual(rest.filter(\.isWorkday).map(\.budget), p.futureBudgets)
+        XCTAssertFalse(rest.first { $0.date == "2026-12-19" }!.isWorkday)
+    }
+
+    /// Chat keeps two spaces around the bullet; monospaced output (terminal, CLI) gets one.
+    func testMonospacedOutputSinglesTheBulletSpacing() {
+        let chat = "\u{1F7E3} Claude budget: $9 of $66  \u{2022}  on pace  \u{2022}  reading 3 hr old"
+        XCTAssertEqual(ChatLine.monospaced(chat), "\u{1F7E3} Claude budget: $9 of $66 \u{2022} on pace \u{2022} reading 3 hr old")
+        XCTAssertEqual(ChatLine.terminalForm(chat), ChatLine.monospaced(chat))
+    }
+
+    /// The even-share line comes in front of the bars only when every bar sits on it.
+    func testEvenShareLineInFrontOnlyWhenEveryBarSitsOnIt() {
+        func day(_ id: String, _ kind: ChartDay.Kind, _ h: Double) -> ChartDay {
+            ChartDay(date: id, kind: kind, height: h, shareHeight: h, fillHeight: h, colorHeight: h, dollars: 0,
+                     estimated: false, noReading: false, empty: false, tooltip: "")
+        }
+        let onLine = [day("a", .past, 19.2), day("b", .past, 19.4), day("c", .today, 19.2), day("d", .future, 19.2)]
+        XCTAssertTrue(ChartModel(days: onLine, scale: 100, lineHeight: 19.2).lineInFront)
+        let mixed = [day("a", .past, 19.2), day("b", .past, 30), day("c", .today, 8)]
+        XCTAssertFalse(ChartModel(days: mixed, scale: 100, lineHeight: 19.2).lineInFront)
+        // A new month: no past bars, today and the future at the share.
+        let newMonth = [day("c", .today, 19.2), day("d", .future, 19.2)]
+        XCTAssertTrue(ChartModel(days: newMonth, scale: 100, lineHeight: 19.2).lineInFront)
+        // A carryover makes today's column taller than the share.
+        let carry = [day("a", .past, 19.2), day("c", .today, 30), day("d", .future, 19.2)]
+        XCTAssertFalse(ChartModel(days: carry, scale: 100, lineHeight: 19.2).lineInFront)
+    }
+
     func testDisplayWordsForTheCompStates() {
         let behind = words(plan(before: 599, spent: 10)).display(stale: false, reading: reading(609), failedSince: false, baseline: nil)
         XCTAssertEqual(behind.headline, "$97 left today")
-        XCTAssertEqual(behind.paceLines, ["1.0 workdays behind pace"])
+        XCTAssertEqual(behind.paceLines, ["of $107 \u{2022} 1.0 workdays behind pace"])
         XCTAssertEqual(behind.todayLabel, "Today $10 of $107 \u{2022} incl. $53 carried over")
         XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{2022} height is each day\u{2019}s spend")
         XCTAssertEqual(behind.workdaysLeft, "10.5")
@@ -210,17 +255,17 @@ final class ChatAndDisplayTests: XCTestCase {
 
         let on = words(plan(before: 12 * Self.share, spent: 27)).display(stale: false, reading: reading(700), failedSince: false, baseline: nil)
         XCTAssertEqual(on.headline, "$27 left today")
-        XCTAssertEqual(on.paceLines, ["of $54 today \u{2022} on pace"])
+        XCTAssertEqual(on.paceLines, ["of $54 \u{2022} on pace"])
         XCTAssertEqual(on.todayLabel, "Today $27 of $54")
         XCTAssertEqual(on.paceTimeLabel, "12:30")
 
         let ahead = words(plan(before: 685, spent: 49)).display(stale: false, reading: reading(734), failedSince: false, baseline: nil)
         XCTAssertEqual(ahead.headline, "$5 left today")
-        XCTAssertEqual(ahead.paceLines, ["0.6 workdays ahead of pace"])
+        XCTAssertEqual(ahead.paceLines, ["of $54 \u{2022} 0.6 workdays ahead of pace"])
 
         let far = words(plan(before: 900, spent: 111)).display(stale: false, reading: reading(1011), failedSince: false, baseline: nil)
         XCTAssertEqual(far.headline, "$0 left today")
-        XCTAssertEqual(far.paceLines, ["$57 over today\u{2019}s $54", "5.6 workdays ahead of pace"])
+        XCTAssertEqual(far.paceLines, ["of $54 \u{2022} 5.6 workdays ahead of pace"])
         XCTAssertEqual(far.todayLabel, "Today $111 of $54")
     }
 
@@ -232,16 +277,16 @@ final class ChatAndDisplayTests: XCTestCase {
         }
         let behind = auto(599, 10)
         XCTAssertEqual(behind.headline, "$49 left today")
-        XCTAssertEqual(behind.paceLines, ["$20 behind today\u{2019}s pace"])
-        XCTAssertEqual(behind.noteLines, ["$59 a day \u{2022} plan was $54"])
+        XCTAssertEqual(behind.paceLines, ["of $59 \u{2022} $20 behind pace"])
+        XCTAssertEqual(behind.noteLines, ["plan was $54"])
         XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{2022} auto re-paced at 5:00 PM yesterday")
         XCTAssertEqual(behind.todayLabel, "Today $10 of $59")
         let ahead = auto(685, 49)
-        XCTAssertEqual(ahead.paceLines, ["$23 ahead of today\u{2019}s pace"])
-        XCTAssertEqual(ahead.noteLines, ["$51 a day \u{2022} plan was $54"])
+        XCTAssertEqual(ahead.paceLines, ["of $51 \u{2022} $23 ahead of pace"])
+        XCTAssertEqual(ahead.noteLines, ["plan was $54"])
         let over = auto(900, 111)
         XCTAssertEqual(over.headline, "$0 left today")
-        XCTAssertEqual(over.paceLines, ["$79 over today\u{2019}s $32"])
+        XCTAssertEqual(over.paceLines, ["of $32 \u{2022} $79 over"])
         XCTAssertEqual(over.noteLines, ["$24 a day from tomorrow \u{2022} plan was $54"])
         XCTAssertEqual(over.caption, "Workday 13 of 23 \u{2022} auto re-paced when today went over")
     }
@@ -405,7 +450,7 @@ final class EngineFlowTests: XCTestCase {
     var engine: Engine!
 
     override func setUp() {
-        dir = FileManager.default.temporaryDirectory.appendingPathComponent("takti-\(UUID().uuidString)")
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("eevn-\(UUID().uuidString)")
         engine = Engine(paths: Paths(root: dir))
         try? engine.settingsStore.mutate(source: "test", change: "no imports") { $0.noWorkDaysFile = "" }
     }
@@ -437,7 +482,7 @@ final class EngineFlowTests: XCTestCase {
         XCTAssertTrue(engine.settingsStore.changes().last!.change.hasPrefix("re-paced 2026-12-17: +$19 a day ($54 to $73)"))
         let s1 = engine.status(now: now, write: false)
         XCTAssertEqual(s1.display.headline, "$63 left today")
-        XCTAssertEqual(s1.display.paceLines, ["of $73 today \u{2022} on pace"])
+        XCTAssertEqual(s1.display.paceLines, ["of $73 \u{2022} on pace"])
         XCTAssertEqual(s1.display.caption, "Workday 13 of 23 \u{2022} re-paced Dec 17")
         XCTAssertTrue(s1.display.captionUndo)
         // The tick still shows after a re-pace, so its time label does too.
@@ -449,6 +494,30 @@ final class EngineFlowTests: XCTestCase {
         XCTAssertEqual(s2.display.headline, "$246 left today")
         XCTAssertEqual(s2.plan?.mode, .even)
         XCTAssertThrowsError(try engine.undoRepace(source: "app"))
+    }
+
+    /// The even-share line stays at the original plan's share (cap / the month's workdays)
+    /// through a re-pace, an undo and auto re-pace: the line is always drawn at that dollar
+    /// amount on the chart's scale. (Its height in points follows the scale, which includes
+    /// today's full column, so a large carryover today lowers it, as it lowers every bar.)
+    func testRepaceNeverMovesTheEvenShareLine() throws {
+        seed(before: 450, spent: 10)
+        let now = d("2026-12-17T19:30:00Z")
+        func lineDollars() -> Double {
+            let s = engine.status(now: now, write: false)
+            let c = ChartModel.build(plan: s.plan!, series: engine.series(now: now))
+            return c.lineHeight / Heights.top * c.scale
+        }
+        let even = 1250.0 / 23
+        XCTAssertEqual(lineDollars(), even, accuracy: 0.001)
+        try engine.repace(source: "app", now: now)
+        XCTAssertEqual(engine.status(now: now, write: false).plan!.share, 73, accuracy: 0.5)
+        XCTAssertEqual(lineDollars(), even, accuracy: 0.001)
+        try engine.undoRepace(source: "app")
+        XCTAssertEqual(lineDollars(), even, accuracy: 0.001)
+        try engine.settingsStore.mutate(source: "test", change: "auto on") { $0.autoRepace = true }
+        XCTAssertNotEqual(engine.status(now: now, write: false).plan!.share, even, accuracy: 0.5)
+        XCTAssertEqual(lineDollars(), even, accuracy: 0.001)
     }
 
     func testRepaceIsRefusedInAutoMode() throws {
@@ -482,7 +551,7 @@ final class EngineFlowTests: XCTestCase {
         engine.record(.success(Reading(takenAt: d("2027-01-04T16:14:00Z"), usedDollars: 9, limitDollars: 1250, source: "oauth")))
         let s = engine.status(now: d("2027-01-04T16:15:00Z"), write: false)
         XCTAssertEqual(s.display.headline, "$57 left today")
-        XCTAssertEqual(s.display.paceLines, ["of $66 today \u{2022} on pace"])
+        XCTAssertEqual(s.display.paceLines, ["of $66 \u{2022} on pace"])
         XCTAssertEqual(s.display.caption, "Workday 1 of 19 \u{2022} height is each day\u{2019}s spend")
         XCTAssertEqual(s.display.todayLabel, "Today $9 of $66")
         XCTAssertEqual(s.display.workdaysLeft, "18.9")
@@ -495,7 +564,7 @@ final class EngineFlowTests: XCTestCase {
         let s = engine.status(now: d("2026-12-17T19:30:00Z"), write: false)
         XCTAssertEqual(s.state, "capUsedUp")
         XCTAssertEqual(s.display.headline, "$0 left this month")
-        XCTAssertEqual(s.display.paceLines, ["$40 over the $1,250 monthly cap \u{2022} resets Dec 31 at 5 PM"])
+        XCTAssertEqual(s.display.paceLines, ["\(s.display.workdaysLeft) workdays ahead of pace"])
         XCTAssertEqual(s.display.todayLabel, "Today \u{2022} monthly cap used up")
         XCTAssertEqual(s.line, "\u{1F534} Claude budget: monthly cap used up, $40 over  \u{2022}  resets Dec 31 at 5 PM")
         XCTAssertNil(s.row)
@@ -515,7 +584,7 @@ final class EngineFlowTests: XCTestCase {
         try fm.createDirectory(at: support.appendingPathComponent("Dagtis"), withIntermediateDirectories: true)
         try fm.createDirectory(at: support.appendingPathComponent("Lunte"), withIntermediateDirectories: true)
         try "{}".write(to: support.appendingPathComponent("Lunte/settings.json"), atomically: true, encoding: .utf8)
-        let root = support.appendingPathComponent("Takti")
+        let root = support.appendingPathComponent("Eevn")
         XCTAssertEqual(Paths.migrate(support: support, to: root)?.lastPathComponent, "Lunte")
         XCTAssertTrue(fm.fileExists(atPath: root.appendingPathComponent("settings.json").path))
         XCTAssertFalse(fm.fileExists(atPath: support.appendingPathComponent("Lunte").path))
@@ -525,7 +594,7 @@ final class EngineFlowTests: XCTestCase {
         // Dagtis moves when it is the only one.
         let other = dir.appendingPathComponent("support2")
         try fm.createDirectory(at: other.appendingPathComponent("Dagtis"), withIntermediateDirectories: true)
-        XCTAssertEqual(Paths.migrate(support: other, to: other.appendingPathComponent("Takti"))?.lastPathComponent, "Dagtis")
+        XCTAssertEqual(Paths.migrate(support: other, to: other.appendingPathComponent("Eevn"))?.lastPathComponent, "Dagtis")
     }
 
     func testHolidayCalendarDaysAreDaysOff() {

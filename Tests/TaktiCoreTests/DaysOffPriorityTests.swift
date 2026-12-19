@@ -3,14 +3,14 @@ import XCTest
 @testable import PaceCore
 
 /// One winner per date (public holiday, calendar keyword match, file, then added in
-/// Takti; "work this day anyway" overrides all), removing what was added by hand,
+/// Eevn; "work this day anyway" overrides all), removing what was added by hand,
 /// weekends never counted, and auto re-pace re-pacing once when it is turned on.
 final class DaysOffPriorityTests: XCTestCase {
     var dir: URL!
     var engine: Engine!
 
     override func setUp() {
-        dir = FileManager.default.temporaryDirectory.appendingPathComponent("takti-prio-\(UUID().uuidString)")
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("eevn-prio-\(UUID().uuidString)")
         engine = Engine(paths: Paths(root: dir))
         try? engine.settingsStore.mutate(source: "test", change: "no imports") { $0.noWorkDaysFile = "" }
         var hol = CalendarFeed(id: "hol", name: "Company Holidays", role: .holidays)
@@ -44,14 +44,14 @@ final class DaysOffPriorityTests: XCTestCase {
         // Dec 21: the calendar keyword match beats the added day.
         XCTAssertEqual(winner("2026-12-21")?.kind, .calendar)
         XCTAssertEqual(winner("2026-12-21")?.label, "PTO (Team OOO)")
-        // Dec 22: only added in Takti.
+        // Dec 22: only added in Eevn.
         XCTAssertEqual(winner("2026-12-22")?.kind, .added)
         XCTAssertEqual(winner("2026-12-22")?.label, "Errands")
         XCTAssertNil(winner("2026-12-23"))
 
         let list = DaysOffControl.list(engine: engine, settings: s, from: "2026-12-18", through: "2026-12-31")
         XCTAssertEqual(list.map(\.date), ["2026-12-18", "2026-12-21", "2026-12-22", "2026-12-25"])
-        XCTAssertEqual(list.map(\.source), ["calendar", "calendar", "added in Takti", "public holidays (Company Holidays)"])
+        XCTAssertEqual(list.map(\.source), ["calendar", "calendar", "added in Eevn", "public holidays (Company Holidays)"])
         XCTAssertEqual(list[3].label, "Christmas")
 
         // Work this day anyway overrides the holiday with one action.

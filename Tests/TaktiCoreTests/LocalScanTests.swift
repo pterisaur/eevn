@@ -100,7 +100,7 @@ final class LocalScanTests: XCTestCase {
         XCTAssertEqual(r2.days[0].dollars, (1000 * 0.50 + 1000 * 2.5 + 150000 * 0.05) / 1e6, accuracy: 1e-12)
     }
 
-    /// Days split by Takti's time zone, not the Mac's: 05:00 UTC Dec 14 is Dec 13 in Denver.
+    /// Days split by Eevn's time zone, not the Mac's: 05:00 UTC Dec 14 is Dec 13 in Denver.
     func testDaysFollowTheGivenTimeZone() throws {
         let root = try folder(["p/a.jsonl": [line(id: "msg_1", at: "2026-12-14T05:00:00.000Z")]])
         let inUTC = try XCTUnwrap(LocalReport.scan(root: root, coworkRoots: [], now: now, timeZone: utc.timeZone, cycleStart: dec1))

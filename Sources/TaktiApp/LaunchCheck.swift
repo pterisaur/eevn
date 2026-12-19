@@ -5,7 +5,7 @@ import TaktiCore
 /// - TAKTI_OPEN_SETTINGS=<section> (general, pacing, budget, appearance; the older names
 ///   workHours, alerts, cap and connection open the pane that holds them) opens Details on that Settings section at launch.
 /// - TAKTI_DOCK=1 shows the app in the Dock, so the Dock tile shows the app icon the
-///   settings call for (Takti is a menu bar app and normally has no Dock tile).
+///   settings call for (Eevn is a menu bar app and normally has no Dock tile).
 /// - TAKTI_APPEARANCE=light or dark draws the app in that appearance.
 @MainActor
 enum LaunchCheck {
@@ -33,7 +33,7 @@ enum LaunchCheck {
             }
         }
         if Env.all["TAKTI_OPEN_SETTINGS"] != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { DetailsFront.show(model: model, tab: 2) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { SettingsFront.show(model: model) }
         }
     }
 }

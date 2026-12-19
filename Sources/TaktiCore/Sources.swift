@@ -23,10 +23,10 @@ public struct ClaudeCredentials: Sendable {
     /// sign-in is not always removed). Read them newest first and use the first one that
     /// has not expired; if all have expired, return the newest so the message is accurate.
     ///
-    /// Takti never reads Claude Code's item itself. Claude Code writes it with macOS's own
+    /// Eevn never reads Claude Code's item itself. Claude Code writes it with macOS's own
     /// `/usr/bin/security` tool, which makes that tool the item's trusted reader, and Claude Code
     /// rewrites it whenever it refreshes the sign-in, which drops any "Always Allow" another app
-    /// was given. So Takti asks `/usr/bin/security` for it (see SecurityTool). The item names and
+    /// was given. So Eevn asks `/usr/bin/security` for it (see SecurityTool). The item names and
     /// dates are listed with an attributes-only query, which never needs the password.
     public static let fileURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
 

@@ -74,7 +74,7 @@ final class MeasuredDaysTests: XCTestCase {
         XCTAssertTrue(pts.allSatisfy { $0.dollars >= 0 })
     }
 
-    /// Takti first ran on Dec 3: the days before its first reading are estimated.
+    /// Eevn first ran on Dec 3: the days before its first reading are estimated.
     func testDaysBeforeTheFirstReadingAreEstimated() {
         let history = [h("2026-12-03T16:00:00Z", 150), h("2026-12-03T19:00:00Z", 160)]
         let r = Reading(takenAt: d("2026-12-03T19:00:00Z"), usedDollars: 160, limitDollars: 1250, source: "oauth")

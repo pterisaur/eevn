@@ -36,6 +36,15 @@ public struct ChartModel: Equatable, Sendable {
     /// The even-share line on the fixed color scale; bar colors are read against it.
     public var colorLine: Double = Heights.colorLine
 
+    /// True when every bar with a reading (past, today's column and the future plan bars) tops
+    /// out exactly at the even-share line, within half a point: the empty state, a new month and
+    /// a month spent exactly to plan. Bars drawn over the line would hide it, so it is then drawn
+    /// in front of them.
+    public var lineInFront: Bool {
+        let bars = days.filter { !$0.noReading }
+        return !bars.isEmpty && bars.allSatisfy { abs($0.height - lineHeight) < 0.5 }
+    }
+
     /// Arrow-key movement between days: from the current day (today when none is
     /// selected), one step left or right, stopping at the first and last day.
     public func step(from current: Int?, by delta: Int) -> Int? {

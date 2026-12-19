@@ -4,7 +4,7 @@ import Foundation
 /// and kept inside the bar at either end of the workday.
 public enum TodayBarLayout {
     public static let tickWidth = 2.0
-    public static let labelWidth = 40.0
+    public static let labelWidth = 48.0
 
     /// The tick's left edge for a pace mark at `fraction` (0...1) of a bar `width` wide.
     public static func tickX(fraction: Double, width: Double) -> Double {

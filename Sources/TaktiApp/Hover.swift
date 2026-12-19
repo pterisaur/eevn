@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TaktiCore
 
-/// The one hover treatment for everything Takti draws itself, so it stays consistent:
+/// The one hover treatment for everything Eevn draws itself, so it stays consistent:
 /// - buttons, rows, cells and chips: a light fill over the hit area (`hoverFill`),
 /// - links: the pointing-hand cursor and an underline (`HoverLinkStyle`),
 /// - chart bars: a 1 pt outline (in DaysChart and the Details chart).

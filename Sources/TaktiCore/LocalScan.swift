@@ -1,6 +1,6 @@
 import Foundation
 
-/// Takti's own scan of Claude Code's transcripts (`~/.claude/projects/**/*.jsonl`), so the model and project
+/// Eevn's own scan of Claude Code's transcripts (`~/.claude/projects/**/*.jsonl`), so the model and project
 /// breakdown no longer needs CodexBar installed. Month to date, this Mac only: Claude Code and Cowork.
 ///
 /// Claude Code writes one transcript line per content block, and every line of a message repeats the same
@@ -53,7 +53,7 @@ extension LocalReport {
     public static let claudeCodeName = "Claude Code"
 
     /// Cycle-to-date spend from transcripts, or nil when the folders are missing or hold no usage this cycle.
-    /// Days are split in `timeZone` (Takti's setting). Use from the cycle's start up to the first local
+    /// Days are split in `timeZone` (Eevn's setting). Use from the cycle's start up to the first local
     /// midnight after it (5 PM to midnight on the last day of the previous month in Denver) counts on the
     /// cycle's first date, the UTC date it starts on, as the daily series does.
     ///

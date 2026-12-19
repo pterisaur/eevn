@@ -21,8 +21,12 @@ struct PopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            headline
-                .padding(.bottom, 16)
+            // The Settings gear at the top right, beside (not on top of) the headline's box.
+            ZStack(alignment: .topTrailing) {
+                headline.frame(maxWidth: .infinity, alignment: .leading)
+                GearButton { SettingsFront.show(model: model) }.padding(.top, 5)
+            }
+            .padding(.bottom, 16)
             chartBlock
             if let n = d.notice { notice(n).padding(.top, 12) }
             divider.padding(.top, model.chart == nil ? 16 : Layout.legendToDivider).padding(.bottom, 16)
@@ -284,13 +288,17 @@ struct TodayBar: View {
                 track(t, p, w)
                 if let p, let a = p.allowance, a > 0, !p.capUsedUp {
                     let fill = min(1, p.spentToday / a) * w
-                    Capsule().fill(color).frame(width: max(0, fill), height: 4).offset(y: 2)
+                    // Rounded start, flat end, unless the fill runs the full width.
+                    let end: CGFloat = fill >= w - 0.5 ? 2 : 0
+                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2,
+                                           bottomTrailingRadius: end, topTrailingRadius: end)
+                        .fill(color).frame(width: max(0, fill), height: 4).offset(y: 2)
                     if let m = p.paceMarkDollars {
                         let x = TodayBarLayout.tickX(fraction: m / a, width: w)
-                        // The now tick matches the chart's today dot; its time label stays secondary.
+                        // The now tick and its time label match the chart's today dot.
                         Rectangle().fill(t.todayDot).frame(width: 2, height: 10).offset(x: x, y: -1)
                         if let label = status.display.paceTimeLabel {
-                            Text(label).font(.system(size: 9)).foregroundStyle(t.secondary)
+                            Text(label).font(.system(size: 10)).foregroundStyle(t.todayDot)
                                 .fixedSize()
                                 .frame(width: TodayBarLayout.labelWidth)
                                 .offset(x: TodayBarLayout.labelX(tickX: x, width: w), y: 11)
@@ -318,19 +326,11 @@ struct TodayBar: View {
         return parts.joined(separator: ", ")
     }
 
-    /// The track: unspent at full opacity; with a carryover, the plan part then a 2 pt gap
-    /// then the carried-over part in unspent gray with diagonal stripes.
-    @ViewBuilder func track(_ t: Theme, _ p: PlanResult?, _ w: CGFloat) -> some View {
-        if let p, let a = p.allowance, let share = p.todayShare, p.carryover > 0.5, a > 0 {
-            let planW = CGFloat(share / a) * w
-            HStack(spacing: 2) {
-                Capsule().fill(t.unspent).frame(width: max(0, planW - 1), height: 4)
-                t.carryFill().frame(width: max(0, w - planW - 1), height: 4).clipShape(Capsule())
-            }
-            .offset(y: 2)
-        } else {
-            Capsule().fill(t.unspent).frame(width: w, height: 4).offset(y: 2)
-        }
+    /// The track: one unspent bar, the full allowance. A carryover is not a separate segment
+    /// here (the owner, 2026-12-17): the label says "incl. $X carried over" and the chart's
+    /// today column keeps its striped carried-over block.
+    func track(_ t: Theme, _ p: PlanResult?, _ w: CGFloat) -> some View {
+        Capsule().fill(t.unspent).frame(width: w, height: 4).offset(y: 2)
     }
 }
 
@@ -354,7 +354,7 @@ struct PopoverWindowFitter: NSViewRepresentable {
     @MainActor static func fit(_ window: NSWindow?, height measured: CGFloat? = nil) {
         guard let w = window, let content = w.contentView else { return }
         if let p = w as? TaktiPanel {
-            // Takti's own panel: it keeps room around the content for its shadow.
+            // Eevn's own panel: it keeps room around the content for its shadow.
             let h = measured ?? p.host.fittingSize.height
             if h > 1 { p.fitContent(height: h) }
             return

@@ -6,11 +6,11 @@ import TaktiCore
 /// Opens the Details window (its Settings tab included) and brings it in front. The window is
 /// AppKit's own, made here, not a SwiftUI scene, so opening it does not depend on SwiftUI
 /// finding a scene for a view that lives in an AppKit panel. The toolbar and title still come
-/// from the SwiftUI view. The panel never activates Takti, and since macOS 14 an app that is
+/// from the SwiftUI view. The panel never activates Eevn, and since macOS 14 an app that is
 /// not active may not take focus on its own, so the window is also ordered to the front
 /// directly, then made key.
 ///
-/// Every step is logged ("Takti: details ...", subsystem com.pterisaur.takti, category
+/// Every step is logged ("Eevn: details ...", subsystem com.pterisaur.takti, category
 /// details) and kept in `trace`, which the panel self-check copies into panel.txt.
 @MainActor
 enum DetailsFront {
@@ -25,7 +25,7 @@ enum DetailsFront {
     static func note(_ s: String) {
         trace.append(s)
         if trace.count > 60 { trace.removeFirst(trace.count - 60) }
-        log.notice("Takti: details \(s, privacy: .public)")
+        log.notice("Eevn: details \(s, privacy: .public)")
     }
 
     static func window() -> NSWindow? {
@@ -43,13 +43,13 @@ enum DetailsFront {
         show(model: model)
     }
 
-    static func show(model: AppModel, tab: Int = 0) {
+    static func show(model: AppModel) {
         note("show: start, window \(made == nil ? "not made yet" : "already made"), app active \(NSApp.isActive)")
         let w: NSWindow
         if let m = made {
             w = m
         } else {
-            w = make(model: model, tab: tab)
+            w = make(model: model)
             made = w
         }
         NSApp.activate()
@@ -69,18 +69,13 @@ enum DetailsFront {
         }
     }
 
-    private static func make(model: AppModel, tab: Int) -> NSWindow {
+    private static func make(model: AppModel) -> NSWindow {
         note("make: building the window")
-        let hc = NSHostingController(rootView: DetailsWindow(model: model, tab: tab))
-        hc.sceneBridgingOptions = [.toolbars, .title]
+        let hc = WindowChrome.host(DetailsWindow(model: model))
         let w = NSWindow(contentViewController: hc)
         w.identifier = NSUserInterfaceItemIdentifier(id)
-        w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        w.toolbarStyle = .unified
-        w.titleVisibility = .hidden
-        w.title = Brand.name
-        w.isReleasedWhenClosed = false
-        w.setContentSize(NSSize(width: 1130, height: 700))
+        WindowChrome.configure(w, title: "This month")
+        w.setContentSize(NSSize(width: 1130, height: 746))
         let restored = w.setFrameUsingName("TaktiDetails")
         // A saved frame on a display that is gone (or mostly off every screen) is not used.
         if !restored || !NSScreen.screens.contains(where: { $0.visibleFrame.intersection(w.frame).width > 200 }) { w.center() }

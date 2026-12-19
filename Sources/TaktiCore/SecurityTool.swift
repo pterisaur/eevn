@@ -3,7 +3,7 @@ import Foundation
 /// Reads Claude Code's sign-in through macOS's own keychain tool, `/usr/bin/security`.
 ///
 /// Claude Code saves its item with that tool, so the tool is on the item's own list of
-/// trusted readers and macOS lets it read without asking. Takti itself is not on that list
+/// trusted readers and macOS lets it read without asking. Eevn itself is not on that list
 /// for long: Claude Code rewrites the item each time it refreshes the sign-in, which drops an
 /// "Always Allow" given to any other app, and a direct read would then ask for the password
 /// again.
@@ -12,7 +12,7 @@ import Foundation
 /// command line, in a log, or in a file. The tool's error output is discarded unread.
 ///
 /// The tool has no "never ask" switch. If it has not answered within `timeout` seconds,
-/// macOS is most likely waiting for someone to type a password or click Allow, so Takti
+/// macOS is most likely waiting for someone to type a password or click Allow, so Eevn
 /// stops it and reports `needsUser`. Any refusal is also `needsUser`; a missing item is
 /// `failed`. The caller does not try that item again until Claude Code changes it.
 public enum SecurityTool {

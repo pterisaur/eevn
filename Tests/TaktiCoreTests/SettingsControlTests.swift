@@ -2,7 +2,7 @@ import XCTest
 @testable import TaktiCore
 @testable import PaceCore
 
-/// `takti settings` and `takti days-off`: every key reads and writes, changes are
+/// `eevn settings` and `eevn days-off`: every key reads and writes, changes are
 /// logged and undoable, and days-off ranges, labels, worked days and dry runs behave.
 final class SettingsControlTests: XCTestCase {
     var home: URL!
@@ -23,7 +23,7 @@ final class SettingsControlTests: XCTestCase {
         }())
 
     override func setUp() {
-        home = FileManager.default.temporaryDirectory.appendingPathComponent("takti-settings-\(UUID().uuidString)")
+        home = FileManager.default.temporaryDirectory.appendingPathComponent("eevn-settings-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         store = SettingsStore(paths: Paths(root: home))
     }
@@ -58,6 +58,8 @@ final class SettingsControlTests: XCTestCase {
         ("palette", "green-sand-red", "green-sand-red"),
         ("menu-bar-shape", "gauge", "gauge"),
         ("menu-bar-color", "mono", "mono"),
+        ("week-start", "mon", "Monday"),
+        ("regular-days-off", "fri,sat", "Friday and Saturday"),
     ]
 
     func testCapFallbackDefaultsToOneThousand() throws {
@@ -193,13 +195,13 @@ final class SettingsControlTests: XCTestCase {
         var list = DaysOffControl.list(engine: engine, settings: s, from: "2026-12-01", through: "2026-12-31")
         XCTAssertEqual(list.map(\.date), ["2026-12-21", "2026-12-22", "2026-12-25"])
         XCTAssertEqual(list[0].label, "Winter break")
-        XCTAssertEqual(list[0].source, "added in Takti")
+        XCTAssertEqual(list[0].source, "added in Eevn")
         XCTAssertEqual(list[2].label, "Christmas")
         XCTAssertEqual(list[2].source, "public holidays (Company Holidays)")
         s = try DaysOffControl.add("2026-12-25", label: nil, worked: true, to: s).settings
         list = DaysOffControl.list(engine: engine, settings: s, from: "2026-12-01", through: "2026-12-31")
         XCTAssertEqual(list.last?.off, false)
-        XCTAssertEqual(list.last?.source, "working anyway (set in Takti)")
+        XCTAssertEqual(list.last?.source, "working anyway (set in Eevn)")
     }
 
     func testDaysOffChangesUndo() throws {

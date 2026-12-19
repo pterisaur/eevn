@@ -26,7 +26,7 @@ public enum DailySeries {
         let inCycle = history.filter { $0.t >= start && $0.t <= now }.sorted { $0.t < $1.t }
 
         // Known points of the cap's spend. The cap resets to $0 at the cycle start, so when a
-        // reading from the previous cycle exists (Takti was running then), the reset itself is
+        // reading from the previous cycle exists (Eevn was running then), the reset itself is
         // a known point; readings are never differenced across a reset.
         var pts: [(t: Date, used: Double)] = inCycle.map { ($0.t, $0.used) }
         if history.contains(where: { $0.t < start }) { pts.insert((start, 0), at: 0) }

@@ -88,15 +88,19 @@ enum Snapshot {
                              to: "\(dir)/\(tag)settings-\(sec.rawValue)-\(mode).png")
                     }
                 }
-                // The whole Details window at its minimum width and a wide one (x-axis labels).
-                for (name, w) in [("min", 1000.0), ("wide", 1600.0)] {
-                    hostWindow(model, tab: 0, width: w, height: 700, dark: false, to: "\(dir)/\(tag)details-\(name)-light.png")
+                // The This month window at its minimum width and a wide one (x-axis labels).
+                for (name, w) in [("min", 900.0), ("wide", 1600.0)] {
+                    hostWindow(model, settings: nil, width: w, height: 746, dark: false, to: "\(dir)/\(tag)details-\(name)-light.png")
                 }
-                // Every tab in a real titled window, with its title bar, light and dark.
+                // Each window as the app makes it, title bar included, light and dark: This
+                // month, then Settings at each pane, and the Changelog sheet's content.
                 for dark in [false, true] {
-                    for (i, name) in ["month", "daysoff", "settings", "changes"].enumerated() {
-                        hostWindow(model, tab: i, width: 1130, height: 700, dark: dark, to: "\(dir)/\(tag)window-\(name)-\(dark ? "dark" : "light").png")
+                    let mode = dark ? "dark" : "light"
+                    hostWindow(model, settings: nil, width: 1130, height: 746, dark: dark, to: "\(dir)/\(tag)window-month-\(mode).png")
+                    for sec in SettingsSection.allCases where sec != .daysOff {
+                        hostWindow(model, settings: sec, width: 980, height: 610, dark: dark, to: "\(dir)/\(tag)window-settings-\(sec.rawValue)-\(mode).png")
                     }
+                    host(ChangelogSheet(model: model) {}, width: 760, dark: dark, to: "\(dir)/\(tag)window-changelog-\(mode).png")
                 }
                 DaysOffFixture.write(model)
                 let states: [(String, String, String?, String?, String?)] = [
@@ -117,10 +121,11 @@ enum Snapshot {
                 DaysOffFixture.feedFailed(model, false)
                 model.loadFixtureCalendars("1")
                 for dark in [false, true] {
-                    hostWindow(model, tab: 1, width: 1130, height: 700, dark: dark, to: "\(dir)/\(tag)window-daysoff-\(dark ? "dark" : "light").png")
+                    hostWindow(model, settings: .daysOff, width: 980, height: 610, dark: dark, to: "\(dir)/\(tag)window-settings-daysOff-\(dark ? "dark" : "light").png")
                 }
                 tileCheck(model, to: "\(dir)/\(tag)tiles.txt")
-                let add = AddFeedForm(model: model, role: .holidays) {}.frame(width: 350).padding(20)
+                let add = AddFeedForm(model: model, role: .holidays) {}.frame(width: 340)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(.background).shadow(radius: 8, y: 2)).padding(20)
                 host(add, width: 391, dark: false, to: "\(dir)/\(tag)daysoff-addfeed-light.png")
                 host(add, width: 391, dark: true, to: "\(dir)/\(tag)daysoff-addfeed-dark.png")
             }
@@ -171,16 +176,18 @@ enum Snapshot {
         try? (lines.joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
 
-    /// The Details window as the app shows it: a titled window whose toolbar and title come
-    /// from the SwiftUI view (scene bridging), drawn with its title bar.
-    static func hostWindow(_ model: AppModel, tab: Int, width: CGFloat, height: CGFloat, dark: Bool, to path: String) {
+    /// A window as the app shows it (WindowChrome, the same as DetailsFront and SettingsFront),
+    /// drawn with its title bar: This month when `settings` is nil, else Settings at that pane.
+    static func hostWindow(_ model: AppModel, settings: SettingsSection?, width: CGFloat, height: CGFloat, dark: Bool, to path: String) {
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let hc = NSHostingController(rootView: DetailsWindow(model: model, tab: tab))
-        hc.sceneBridgingOptions = [.toolbars, .title]
-        let w = NSWindow(contentViewController: hc)
-        w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        w.toolbarStyle = .unified
-        w.titleVisibility = .hidden
+        let w: NSWindow
+        if let sec = settings {
+            w = NSWindow(contentViewController: WindowChrome.host(SettingsView(model: model, section: sec)))
+            WindowChrome.configure(w, title: sec.title)
+        } else {
+            w = NSWindow(contentViewController: WindowChrome.host(DetailsWindow(model: model)))
+            WindowChrome.configure(w, title: "This month")
+        }
         w.appearance = appearance
         w.setContentSize(NSSize(width: width, height: height))
         w.setFrameOrigin(NSPoint(x: -8000, y: -8000))
@@ -242,7 +249,7 @@ struct MenuBarPreview: View {
 
 /// Demo days off for the Days off renders (temp TAKTI_HOME only): a holiday feed, a
 /// days-off feed whose last sync failed, keyword events from the Mac calendars, a day
-/// added in Takti and one worked anyway.
+/// added in Eevn and one worked anyway.
 @MainActor
 enum DaysOffFixture {
     static func write(_ model: AppModel) {

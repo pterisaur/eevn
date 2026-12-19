@@ -29,7 +29,7 @@ final class PopoverGuardTests: XCTestCase {
         for banned in [".overlay(", ".border(", "strokeBorder", ".stroke(", "shadow("] {
             XCTAssertFalse(body.contains(banned), "the popover root must not use \(banned)")
         }
-        // Takti's own panel: no border or stroke anywhere in it, and the comp's 12 pt corners.
+        // Eevn's own panel: no border or stroke anywhere in it, and the comp's 12 pt corners.
         let panel = try String(contentsOf: root.appendingPathComponent("Sources/TaktiApp/StatusPanel.swift"), encoding: .utf8)
         for banned in ["borderColor", "strokeBorder", ".stroke(", ".border(", "hasShadow = true", ".titled"] {
             XCTAssertFalse(panel.contains(banned), "the panel must not use \(banned)")

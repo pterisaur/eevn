@@ -7,6 +7,6 @@ S=${2:-onpace}
 mkdir -p "$OUT"
 H=$(mktemp -d "${TMPDIR:-/tmp}/takti-ui.XXXX")
 NOW=$(python3 scripts/comp-fixture.py "$H" "$S")
-TAKTI_HOME="$H" TAKTI_NOW="$NOW" TAKTI_SMOKE=1 TAKTI_UICHECK="$OUT" build/Takti.app/Contents/MacOS/Takti > "$H/app.log" 2>&1
+TAKTI_HOME="$H" TAKTI_NOW="$NOW" TAKTI_SMOKE=1 TAKTI_UICHECK="$OUT" build/Eevn.app/Contents/MacOS/Eevn > "$H/app.log" 2>&1
 rm -rf "$H"
 ls "$OUT"

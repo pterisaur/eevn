@@ -221,7 +221,7 @@ case "days-off", "dayoff":
         let plan = sub == "add"
             ? try DaysOffControl.add(spec, label: label, worked: worked, half: half, to: current)
             : try DaysOffControl.remove(spec, from: current)
-        if !plan.weekends.isEmpty { print("Skipped weekend days (never workdays): \(plan.weekends.joined(separator: ", "))") }
+        if !plan.weekends.isEmpty { print("Skipped regular days off (never workdays): \(plan.weekends.joined(separator: ", "))") }
         if dryRun {
             print("Dry run, nothing saved. Would log: \(plan.description)")
             print("Dates: \(plan.dates.joined(separator: ", "))")
@@ -293,7 +293,7 @@ case "feeds":
             let rows: [[String: String]] = feeds.map { f in
                 ["name": f.name, "id": f.id, "use": f.role == .holidays ? "holidays" : "daysoff", "enabled": f.enabled ? "on" : "off",
                  "lastSync": f.lastSyncAt.map { ISO8601DateFormatter().string(from: $0) } ?? "never",
-                 "daysFound": "\(f.weekdaysFound)", "lastError": f.lastError ?? ""]
+                 "daysFound": "\(f.weekdaysFound(regularDaysOff: engine.settingsStore.load().regularDaysOffSet))", "lastError": f.lastError ?? ""]
             }
             printJSON(rows)
             break
@@ -301,7 +301,7 @@ case "feeds":
         if feeds.isEmpty { print("No calendars by URL. Add one with: \(Brand.cliName) feeds add NAME --use daysoff|holidays") }
         for f in feeds {
             let sync = f.lastSyncAt.map { "synced \(Fmt.age(Clock.now().timeIntervalSince($0)))" } ?? "never synced"
-            print("\(f.name)  [\(f.role == .holidays ? "public holidays" : "days off")\(f.enabled ? "" : ", off")]  \(sync), \(f.weekdaysFound) days found\(f.lastError.map { ". Last try failed: \($0)" } ?? "")")
+            print("\(f.name)  [\(f.role == .holidays ? "public holidays" : "days off")\(f.enabled ? "" : ", off")]  \(sync), \(f.weekdaysFound(regularDaysOff: engine.settingsStore.load().regularDaysOffSet)) days found\(f.lastError.map { ". Last try failed: \($0)" } ?? "")")
         }
     case "add":
         guard args.count >= 3 else { fail("Usage: \(Brand.cliName) feeds add NAME --use daysoff|holidays (the address comes from stdin)") }
@@ -317,7 +317,7 @@ case "feeds":
             change("calendar added by URL: \(f.name) (\(role == .holidays ? "public holidays" : "days off"))") {
                 if role == .holidays { $0.holidayCalendarID = "feed:\(f.id)" }
             }
-            print("The address is in the keychain. Takti reads the calendar within a minute if it is running, or run: \(Brand.cliName) feeds sync \"\(f.name)\"")
+            print("The address is in the keychain. Eevn reads the calendar within a minute if it is running, or run: \(Brand.cliName) feeds sync \"\(f.name)\"")
         } catch { fail(Redact.addresses(String(describing: error))) }
     case "remove":
         guard args.count >= 3 else { fail("Usage: \(Brand.cliName) feeds remove NAME") }
@@ -344,7 +344,7 @@ case "feeds":
         }
         for f in feeds {
             let r = store.load().first { $0.id == f.id }
-            print("\(f.name): \(r?.lastError.map { "failed: \($0)" } ?? "\(r?.weekdaysFound ?? 0) days found")")
+            print("\(f.name): \(r?.lastError.map { "failed: \($0)" } ?? "\(r?.weekdaysFound(regularDaysOff: engine.settingsStore.load().regularDaysOffSet) ?? 0) days found")")
         }
         Signals.post(Signals.settingsChanged)
     default:
@@ -377,7 +377,7 @@ case "statusline":
         print(ChatLine.statusLine(text: s.line, plan: p, pastSpends: pastSpends(s), dark: !light,
                                   scheme: engine.settingsStore.load().scheme))
     } else {
-        print(s.line)
+        print(ChatLine.monospaced(s.line))
     }
 case "hook":
     // Claude Code hook output: the chat line as additional context for the session.

@@ -11,9 +11,8 @@ struct SettingsView: View {
 
     var s: TaktiCore.Settings { model.settings }
 
-    /// The content background every Details tab uses (the owner preferred the Settings one,
-    /// 2026-12-17): 1E1E1E dark, F5F5F5 light, instead of the window's own gray.
-    static func contentBackground(dark: Bool) -> Color { Color(hex: dark ? 0x1E1E1E : 0xF5F5F5) }
+    /// The content background of Settings and every Details tab: the window color.
+    static func contentBackground(dark: Bool) -> Color { WindowColors.window(dark) }
 
     /// "Denver" for America/Denver: the last part of the zone's name.
     static func zoneName(_ tz: TimeZone) -> String {
@@ -21,24 +20,49 @@ struct SettingsView: View {
     }
 
     @State private var installMessage: String?
-    @State var section: SettingsSection
+    @State private var changelogOpen = false
+    @ObservedObject var route: SettingsRoute
 
-    init(model: AppModel, section: SettingsSection = LaunchCheck.settingsSection) {
+    var section: SettingsSection { route.section }
+
+    init(model: AppModel, route: SettingsRoute) {
         self.model = model
-        _section = State(initialValue: section)
+        self.route = route
     }
+
+    /// A standalone pane (snapshots): its own route, not the window's.
+    init(model: AppModel, section: SettingsSection = LaunchCheck.settingsSection) {
+        self.init(model: model, route: SettingsRoute(section))
+    }
+
+    /// Above the content: the title bar's area plus 8 pt, in the content background, so rows
+    /// never scroll under the centered title.
+    static let titleStrip: CGFloat = 36
 
     var body: some View {
         HStack(spacing: 0) {
-            SettingsSidebar(selection: $section)
+            SettingsSidebar(selection: $route.section)
                 .frame(width: 180)
+                .frame(maxHeight: .infinity, alignment: .top)
                 .background(Color(hex: scheme == .dark ? 0x232323 : 0xEBEBEB))
             Divider()
-            ScrollView { pane }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Self.contentBackground(dark: scheme == .dark))
+            VStack(spacing: 0) {
+                if section == .daysOff {
+                    DaysOffView(model: model, topInset: Self.titleStrip)
+                } else {
+                    Self.contentBackground(dark: scheme == .dark).frame(height: Self.titleStrip)
+                    ScrollView { pane }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Self.contentBackground(dark: scheme == .dark))
         }
-        // Permission can change in System Settings while Takti runs.
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(minWidth: 980, minHeight: 610)
+        .environment(\.palette, model.settings.scheme)
+        .navigationTitle(section.title)
+        .sheet(isPresented: $changelogOpen) { ChangelogSheet(model: model) { changelogOpen = false } }
+        // Permission can change in System Settings while Eevn runs.
         .task { await model.checkNotificationPermission() }
     }
 
@@ -52,21 +76,21 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 group("General") {
-                    SettingRow("Open at login", "Starts Takti in the menu bar when you log in to this Mac.") {
+                    SettingRow("Open at login", "Starts Eevn in the menu bar when you log in to this Mac.") {
                         // Shows macOS's own login item state, not only the saved request.
                         Toggle("", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
                             .toggleStyle(CompSwitchStyle(name: "Open at login"))
                     }
                     if model.loginItem?.needsApproval == true {
                         HStack(spacing: 8) {
-                            Text("macOS is waiting for you to allow Takti in Login Items.")
+                            Text("macOS is waiting for you to allow Eevn in Login Items.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                             Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                                 .controlSize(.small)
                         }
                     }
-                    SettingRow("Command line and Claude Code", "Installs the takti command and the Claude Code plugin (pace line, /pace, the apply-days-off skill).") {
+                    SettingRow("Command line and Claude Code", "Installs the eevn command and the Claude Code plugin (pace line, /pace, the apply-days-off skill).") {
                         Button(CommandInstall.isInstalled ? "Reinstall" : "Install") { installMessage = CommandInstall.install() }
                     }
                     if let m = installMessage {
@@ -92,6 +116,9 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                 }
+                Button("Changelog\u{2026}") { changelogOpen = true }
+                    .buttonStyle(HoverLinkStyle())
+                    .font(.system(size: 12))
                 case .pacing:
                 group("Work hours (\(Self.zoneName(s.timeZone)) time)") {
                     SettingRow("Start of workday", "Today\u{2019}s allowance starts burning at this time.") {
@@ -103,6 +130,18 @@ struct SettingsView: View {
                         stepper(s.hours.end, 0.5...24, 0.5) { setHour(\.end, "end", $0) }
                     }
                 }
+                group("Work week") {
+                    SettingRow("Week starts on", "The first column of the Days off calendar.") {
+                        WeekStartPopup(day: s.weekStart) { d in
+                            model.change("week starts on \(Weekdays.name(d))") { $0.weekStart = d }
+                        }
+                    }
+                    SettingRow("Regular days off", "These days are never workdays. Holidays and days you add come on top.") {
+                        DayToggles(off: Set(s.regularDaysOff)) { days in
+                            model.change("regular days off set to \(Weekdays.list(days))") { $0.regularDaysOff = days }
+                        }
+                    }
+                }
                 group("Pacing") {
                     SettingRow("Auto re-pace", "Spreads what\u{2019}s left over the remaining workdays at the end of each day, or as soon as you go over today\u{2019}s budget. Hides the Re-pace button.") {
                         Toggle("", isOn: Binding(get: { s.autoRepace }, set: { on in
@@ -111,7 +150,6 @@ struct SettingsView: View {
                         .toggleStyle(CompSwitchStyle(name: "Auto re-pace"))
                     }
                 }
-                case .budget:
                 group("Cap") {
                     SettingRow("Monthly cap fallback", "Used only when the account reports spend but not its limit.") {
                         EntryField(text: Money.short(s.capFallbackDollars), width: 84, parse: { Double($0.filter { $0.isNumber || $0 == "." }) }) { setCap($0) }
@@ -123,9 +161,9 @@ struct SettingsView: View {
                     if let n = model.notificationState, !n.allowsAlerts {
                         // Why alerts are silent, with the way to fix it.
                         HStack(spacing: 8) {
-                            Text(n.state == "denied" ? "Notifications are off for Takti, so alerts can\u{2019}t show."
-                                 : n.state == "error" ? "macOS didn\u{2019}t let Takti ask to show notifications, so alerts can\u{2019}t show."
-                                 : "Takti isn\u{2019}t allowed to show notifications yet, so alerts can\u{2019}t show.")
+                            Text(n.state == "denied" ? "Notifications are off for Eevn, so alerts can\u{2019}t show."
+                                 : n.state == "error" ? "macOS didn\u{2019}t let Eevn ask to show notifications, so alerts can\u{2019}t show."
+                                 : "Eevn isn\u{2019}t allowed to show notifications yet, so alerts can\u{2019}t show.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .help(n.error ?? "")
@@ -137,12 +175,12 @@ struct SettingsView: View {
                         .padding(.vertical, 8)
                     }
                     SettingRow("First alert", "A notification when today\u{2019}s spend reaches this share of today\u{2019}s allowance.") {
-                        EntryField(text: "\(threshold(0))", width: 52, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(0, "first alert", Int($0)) }
+                        EntryField(text: "\(threshold(0))", width: 84, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(0, "first alert", Int($0)) }
                         unit("% of today")
                         stepper(Double(threshold(0)), 50...95, 5) { setThreshold(0, "first alert", Int($0)) }
                     }
                     SettingRow("Second alert", "A second notification, usually at or past the full allowance.") {
-                        EntryField(text: "\(threshold(1))", width: 52, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(1, "second alert", Int($0)) }
+                        EntryField(text: "\(threshold(1))", width: 84, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(1, "second alert", Int($0)) }
                         unit("% of today")
                         stepper(Double(threshold(1)), 80...200, 10) { setThreshold(1, "second alert", Int($0)) }
                     }
@@ -154,7 +192,7 @@ struct SettingsView: View {
                     }
                     SettingRow("Alert when ahead by", "Measured in workdays of spending. 1.0 means a full day ahead.") {
                         let w = s.driftAlertWorkdays ?? 1.0
-                        EntryField(text: String(format: "%.1f", w), width: 52, parse: { Double($0) }) { setDrift($0) }
+                        EntryField(text: String(format: "%.1f", w), width: 84, parse: { Double($0) }) { setDrift($0) }
                         unit("workdays")
                         stepper(w, 0.5...5, 0.5) { setDrift($0) }
                     }
@@ -169,6 +207,8 @@ struct SettingsView: View {
                         }
                     }
                 }
+                case .daysOff:
+                EmptyView()
                 case .appearance:
                 AppearancePane(model: model)
                 }
@@ -189,7 +229,7 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 _VariadicView.Tree(DividedLayout()) { content() }
             }
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: scheme == .dark ? 0x2C2C2E : 0xFFFFFF)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(WindowColors.group(scheme == .dark)))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: scheme == .dark ? 0x3A3A3C : 0xDCDCDC), lineWidth: 0.5))
         }
     }
@@ -250,7 +290,7 @@ struct SettingsView: View {
         }
         // Only when it was saved, as in the comp; the rest of the fetch details go in the tooltip.
         let origin = match("saved [A-Z][a-z]{2} [0-9]{1,2}(, [0-9]{1,2}:[0-9]{2} ?[AP]M)?")
-        // Claude Code renews its own sign-in whenever it runs; Takti only warns when the
+        // Claude Code renews its own sign-in whenever it runs; Eevn only warns when the
         // sign-in has actually expired and the readings have gone stale because of it.
         let expired = d.contains("expired, not sent") && model.status.stale
         let signIn = expired ? "Expired, so readings are stale. Run Claude Code once to renew it."

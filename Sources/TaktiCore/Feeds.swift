@@ -5,7 +5,7 @@ import Security
 
 /// A calendar added by its iCal (ICS) address, for example a Google Calendar's
 /// "Secret address in iCal format". The address itself is never stored here: it lives in
-/// Takti's own keychain item (service `FeedSecrets.service`, account = feed id).
+/// Eevn's own keychain item (service `FeedSecrets.service`, account = feed id).
 public struct CalendarFeed: Codable, Equatable, Sendable, Identifiable {
     public enum Role: String, Codable, Sendable {
         /// Read for days off: events titled with one of the keywords.
@@ -65,7 +65,7 @@ public final class MemoryFeedSecrets: FeedSecretStore, @unchecked Sendable {
     public func remove(_ id: String) { lock.withLock { _ = items.removeValue(forKey: id) } }
 }
 
-/// Takti's own generic-password items: one per feed, service "com.pterisaur.takti.feeds".
+/// Eevn's own generic-password items: one per feed, service "com.pterisaur.takti.feeds".
 public struct KeychainFeedSecrets: FeedSecretStore {
     public static let service = "com.pterisaur.takti.feeds"
     /// Where Hiljaa kept the same items; read once when the data folder came from Hiljaa.
@@ -74,7 +74,7 @@ public struct KeychainFeedSecrets: FeedSecretStore {
     public init(service: String = KeychainFeedSecrets.service) { self.service = service }
 
     /// Reads never show a password dialog: a read that would need one fails, and the feed
-    /// shows readProblem instead. Takti made these items, so it is their trusted reader.
+    /// shows readProblem instead. Eevn made these items, so it is their trusted reader.
     public func address(for id: String) -> String? {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: service,
@@ -97,7 +97,7 @@ public struct KeychainFeedSecrets: FeedSecretStore {
         var out: AnyObject?
         let s = SecItemCopyMatching(q as CFDictionary, &out)
         if s == errSecSuccess || s == errSecItemNotFound { return nil }
-        return "Takti wasn't allowed to read this calendar's address from the keychain (error \(s)). Remove the calendar in Takti and add it again."
+        return "Eevn wasn't allowed to read this calendar's address from the keychain (error \(s)). Remove the calendar in Eevn and add it again."
     }
 
     public func save(_ address: String, for id: String) throws {
@@ -150,7 +150,7 @@ public enum NoPrompt {
 }
 
 /// Test runs of the command line tool only: addresses in a file inside the test home, so
-/// separate `takti` runs can share them without touching the keychain. Used only when
+/// separate `eevn` runs can share them without touching the keychain. Used only when
 /// TAKTI_SMOKE=1 and TAKTI_HOME are both set; never for a real install.
 public struct TestFileFeedSecrets: FeedSecretStore {
     let url: URL
@@ -211,7 +211,7 @@ public enum Keywords {
     }
 }
 
-/// Copies each feed's address from Hiljaa's keychain items to Takti's, once, after the data
+/// Copies each feed's address from Hiljaa's keychain items to Eevn's, once, after the data
 /// folder was copied from Hiljaa (migrated.json). Removes nothing. Returns the number copied,
 /// or nil when there was nothing to do.
 public enum FormerFeeds {

@@ -27,11 +27,17 @@ struct DaysChart: View {
     var body: some View {
         let t = Theme(scheme, palette)
         ZStack(alignment: .topLeading) {
-            // The even-share hairline, behind the bars.
-            Rectangle().fill(t.secondary.opacity(0.22))
-                .frame(width: Self.width, height: 0.5)
-                .offset(y: Self.top - CGFloat(model.lineHeight) - 0.25)
+            // The even-share hairline, behind the bars; in front of them when every past bar
+            // sits exactly on it, so it stays visible.
+            // In front it is 1 pt in the secondary icon color (light #737373, dark #9E9E9E).
+            let front = model.lineInFront
+            let lineH: CGFloat = front ? 1 : 0.5
+            Rectangle().fill(front ? (scheme == .dark ? Color(hex: 0x9E9E9E) : Color(hex: 0x737373)) : t.secondary.opacity(0.22))
+                .frame(width: Self.width, height: lineH)
+                .offset(y: Self.top - CGFloat(model.lineHeight) - lineH / 2)
                 .opacity(faded ? 0.45 : 1)
+                .zIndex(model.lineInFront ? 1 : 0)
+                .allowsHitTesting(false)
             ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
                 bar(d, t)
                     .frame(width: barWidth, height: Self.top, alignment: .bottom)

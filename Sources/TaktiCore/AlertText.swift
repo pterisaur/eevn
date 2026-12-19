@@ -1,8 +1,8 @@
 import Foundation
 import PaceCore
 
-/// The words of every notification Takti posts, in one place, so the app's real alerts and
-/// `takti alerts test` say exactly the same thing.
+/// The words of every notification Eevn posts, in one place, so the app's real alerts and
+/// `eevn alerts test` say exactly the same thing.
 public struct AlertText: Equatable, Sendable {
     public var title: String
     public var body: String
@@ -41,7 +41,7 @@ public struct AlertText: Equatable, Sendable {
     }
 }
 
-/// `takti alerts test [name]`: each alert as a real notification, with sample numbers from
+/// `eevn alerts test [name]`: each alert as a real notification, with sample numbers from
 /// the current reading, titled "(test)". Shown whatever the settings say, and never counted
 /// against the once-a-day limit.
 public enum AlertTest {

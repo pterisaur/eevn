@@ -26,15 +26,28 @@ public struct WorkCalendar: Sendable {
     public var daysOff: Set<String>
     /// Workdays that count as half of one: off from the midpoint of work hours.
     public var halfDays: Set<String>
+    /// The regular days off each week, as Calendar weekdays (1 Sunday ... 7 Saturday).
+    /// Saturday and Sunday unless set; holidays and added days off stack on top.
+    public var regularDaysOff: Set<Int>
 
     public static let denver = TimeZone(identifier: "America/Denver")!
+    /// The default regular days off: Saturday and Sunday.
+    public static let weekend: Set<Int> = [1, 7]
 
     public init(timeZone: TimeZone = WorkCalendar.denver, hours: WorkHours = .standard, daysOff: Set<String> = [],
-                halfDays: Set<String> = []) {
+                halfDays: Set<String> = [], regularDaysOff: Set<Int> = WorkCalendar.weekend) {
         self.timeZone = timeZone
         self.hours = hours.isValid ? hours : .standard
         self.daysOff = daysOff
         self.halfDays = halfDays.subtracting(daysOff)
+        self.regularDaysOff = WorkCalendar.validDaysOff(regularDaysOff)
+    }
+
+    /// Regular days off as given, or the weekend when the set is empty of real weekdays or
+    /// leaves no workday at all (a week with no workdays would divide the cap by zero).
+    public static func validDaysOff(_ days: Set<Int>) -> Set<Int> {
+        let d = days.filter { (1...7).contains($0) }
+        return d.count >= 7 ? weekend : d
     }
 
     /// A workday counts 1, a half day 0.5, anything else 0.
@@ -112,20 +125,26 @@ public struct WorkCalendar: Sendable {
         return max(0, min(1, (h - hours.start) / (halfDayEnd - hours.start)))
     }
 
+    /// Not one of the regular days off (by default: not Saturday or Sunday).
     public func isWeekday(_ iso: String) -> Bool {
-        guard let d = Self.parseISO(iso) else { return false }
-        let wd = Self.utc.component(.weekday, from: d)
-        return wd != 1 && wd != 7
+        guard Self.parseISO(iso) != nil else { return false }
+        return !Self.isRegularDayOff(iso, regularDaysOff)
     }
 
     public func isWorkday(_ iso: String) -> Bool {
         isWeekday(iso) && !daysOff.contains(iso)
     }
 
-    /// Saturday or Sunday. Weekends are never workdays and never days off.
-    public static func isWeekend(_ iso: String) -> Bool {
+    /// One of the regular days off (Calendar weekdays). Regular days off are never workdays
+    /// and never days off of their own.
+    public static func isRegularDayOff(_ iso: String, _ days: Set<Int> = WorkCalendar.weekend) -> Bool {
         guard let d = parseISO(iso) else { return false }
-        return [1, 7].contains(utc.component(.weekday, from: d))
+        return days.contains(utc.component(.weekday, from: d))
+    }
+
+    /// The Calendar weekday (1 Sunday ... 7 Saturday) of a YYYY-MM-DD date.
+    public static func weekday(_ iso: String) -> Int? {
+        parseISO(iso).map { utc.component(.weekday, from: $0) }
     }
 
     public static func parseISO(_ iso: String) -> Date? {

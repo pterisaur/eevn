@@ -14,6 +14,14 @@ extension Color {
     }
 }
 
+/// Window and group backgrounds, as macOS System Settings draws them (Figma Background/Window
+/// and Background/Group). Light: the window is lighter than its grouped cards. Dark: the cards
+/// are lighter than the window. Every window uses these: Settings, This month and Changes.
+enum WindowColors {
+    static func window(_ dark: Bool) -> Color { Color(hex: dark ? 0x1E1E1E : 0xFBFBFB) }
+    static func group(_ dark: Bool) -> Color { Color(hex: dark ? 0x2A2A2A : 0xF0F0F0) }
+}
+
 extension NSColor {
     convenience init(_ c: RGB) {
         self.init(srgbRed: CGFloat(c.r) / 255, green: CGFloat(c.g) / 255, blue: CGFloat(c.b) / 255, alpha: 1)
@@ -44,7 +52,9 @@ struct Theme {
     var divider: Color { dark ? Color(hex: 0x3A3A3A) : Color(hex: 0xDCDCDC) }
     /// The macOS separator: black at 10% light, white at 12% dark.
     var separator: Color { dark ? Color.white.opacity(0.12) : Color.black.opacity(0.10) }
-    var todayDot: Color { dark ? Color(hex: 0xF5F5F0) : Color(hex: 0x1F1F1C) }
+    /// Every today indicator (the now tick, its time label, the today dot, today's day number):
+    /// the primary label color.
+    var todayDot: Color { dark ? Color(hex: 0xF5F5F7) : Color(hex: 0x1D1D1F) }
     var buttonFill: Color { dark ? Color(hex: 0x3A3A3C) : Color.white }
     var buttonStroke: Color { dark ? Color.white.opacity(0.10) : Color.black.opacity(0.10) }
 

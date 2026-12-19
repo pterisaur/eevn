@@ -71,7 +71,7 @@ enum AppIcon {
         setOnBundle(img)
     }
 
-    /// Takti has no Dock tile, so the running app's icon alone is close to invisible. The icon
+    /// Eevn has no Dock tile, so the running app's icon alone is close to invisible. The icon
     /// is also set on the app itself (Finder, Applications, Launchpad), and cleared again when
     /// it matches the bundle's own icon. Skipped in test runs. Tested 2026-12-16 on a copy: a
     /// custom icon adds `Icon\r` and Finder info to the bundle root, so

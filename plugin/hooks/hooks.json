@@ -1,5 +1,5 @@
 {
-  "description": "Takti pace line at session start and on each prompt",
+  "description": "Eevn pace line at session start and on each prompt",
   "hooks": {
     "SessionStart": [
       {

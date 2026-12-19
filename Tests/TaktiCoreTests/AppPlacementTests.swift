@@ -5,12 +5,12 @@ import CoreGraphics
 final class AppPlacementTests: XCTestCase {
     func testApplicationsFolders() {
         let home = "/Users/someone"
-        XCTAssertTrue(AppPlacement.isInApplications("/Applications/Takti.app", home: home))
-        XCTAssertTrue(AppPlacement.isInApplications("/Applications/Utilities/Takti.app", home: home))
-        XCTAssertTrue(AppPlacement.isInApplications("/Users/someone/Applications/Takti.app", home: home))
-        XCTAssertFalse(AppPlacement.isInApplications("/Users/someone/Downloads/Takti/Takti.app", home: home))
-        XCTAssertFalse(AppPlacement.isInApplications("/private/var/folders/x/T/AppTranslocation/1/d/Takti.app", home: home))
-        XCTAssertFalse(AppPlacement.isInApplications("/ApplicationsOld/Takti.app", home: home))
+        XCTAssertTrue(AppPlacement.isInApplications("/Applications/Eevn.app", home: home))
+        XCTAssertTrue(AppPlacement.isInApplications("/Applications/Utilities/Eevn.app", home: home))
+        XCTAssertTrue(AppPlacement.isInApplications("/Users/someone/Applications/Eevn.app", home: home))
+        XCTAssertFalse(AppPlacement.isInApplications("/Users/someone/Downloads/Eevn/Eevn.app", home: home))
+        XCTAssertFalse(AppPlacement.isInApplications("/private/var/folders/x/T/AppTranslocation/1/d/Eevn.app", home: home))
+        XCTAssertFalse(AppPlacement.isInApplications("/ApplicationsOld/Eevn.app", home: home))
     }
 
     let laptop = AppPlacement.Screen(frame: CGRect(x: 0, y: 0, width: 1470, height: 956), notch: 662...808)

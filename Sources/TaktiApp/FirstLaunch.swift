@@ -11,7 +11,7 @@ enum FirstLaunch {
 
     // MARK: One running copy
 
-    /// When another Takti is already running, asks it to show itself (the same "reopen" a
+    /// When another Eevn is already running, asks it to show itself (the same "reopen" a
     /// second click in Finder sends) and returns true, so this copy quits instead of adding a
     /// second menu bar icon.
     static func handOffToRunningCopy() -> Bool {
@@ -45,8 +45,8 @@ enum FirstLaunch {
         return o as URL
     }
 
-    /// Offers once to move Takti into Applications (the common LetsMove pattern). Returns true
-    /// when it moved Takti and is relaunching it from there, so this copy should quit.
+    /// Offers once to move Eevn into Applications (the common LetsMove pattern). Returns true
+    /// when it moved Eevn and is relaunching it from there, so this copy should quit.
     static func offerMoveToApplications() -> Bool {
         if testRun || Prefs.defaults.bool(forKey: declinedKey) { return false }
         let src = originalBundleURL()
@@ -123,7 +123,7 @@ enum FirstLaunch {
             guard iconIsHidden(item) else { return }
             Prefs.defaults.set(true, forKey: hiddenNoteKey)
             model.hiddenIconNote = hiddenNote
-            DetailsFront.show(model: model, tab: 2)
+            SettingsFront.show(model: model)
         }
     }
 }

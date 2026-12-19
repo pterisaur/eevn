@@ -3,10 +3,16 @@ import Foundation
 /// The product's name lives here and only here, so a rename is one edit
 /// (plus the bundle id in scripts/bundle.sh, which reads these values).
 public enum Brand {
-    public static let name = "Takti"
+    public static let name = "Eevn"
+    /// Kept from Takti on purpose (renamed to Eevn 2026-12-18): changing the bundle id, the
+    /// data folder or the keychain names would reset keychain "Always Allow" and calendar access.
     public static let bundleID = "com.pterisaur.takti"
-    public static let cliName = "takti"
-    public static let version = "0.2.6"
+    public static let dataFolderName = "Takti"
+    public static let cliName = "eevn"
+    /// The command's name before Eevn, installed as a link to `eevn` so scripts and the
+    /// Claude Code status line written for it keep working.
+    public static let aliasCLIName = "takti"
+    public static let version = "0.3.1"
 
     /// The name before Takti (2026-12-15). Read once, to carry data, feeds and the login
     /// item over; the `hiljaa` command still works as another name for `takti`.

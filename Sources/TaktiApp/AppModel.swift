@@ -169,7 +169,7 @@ final class AppModel: ObservableObject {
 
     private var scanning = false
 
-    /// The local Claude Code scan (logged cost, chart backfill): Takti's own transcript scan,
+    /// The local Claude Code scan (logged cost, chart backfill): Eevn's own transcript scan,
     /// CodexBar's CLI only when there are no transcripts; at most every 30 minutes.
     func scanLocalIfNeeded(force: Bool = false) async {
         guard !scanning, force || Date().timeIntervalSince(lastLocalScan) > 1800 else { return }
@@ -463,8 +463,8 @@ final class AppModel: ObservableObject {
         change(on ? "reads days off from \(name)" : "stopped reading days off from \(name)") { _ in }
     }
 
-    /// Deletes Takti's keychain items for calendars no longer in the list (a calendar removed
-    /// from the command line, which never touches the keychain). Takti made these items, so
+    /// Deletes Eevn's keychain items for calendars no longer in the list (a calendar removed
+    /// from the command line, which never touches the keychain). Eevn made these items, so
     /// deleting them asks nothing.
     func removeOrphanFeedItems() {
         // Only with a list that was read: a missing or unreadable feeds.json must not look
@@ -573,7 +573,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var notificationState: NotificationState?
 
     static func log(_ s: String) {
-        NSLog("Takti: %@", s)
+        NSLog("Eevn: %@", s)
     }
 
     static func describe(_ e: Error) -> String {
@@ -623,7 +623,7 @@ final class AppModel: ObservableObject {
         if n.allowsAlerts && !wasAllowed { recompute() } else { engine.status() }
     }
 
-    /// Opens System Settings › Notifications at Takti's entry (or the list, on older systems).
+    /// Opens System Settings › Notifications at Eevn's entry (or the list, on older systems).
     static func openNotificationSettings() {
         let id = Brand.bundleID
         let urls = ["x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)",
@@ -658,7 +658,7 @@ final class AppModel: ObservableObject {
              record: record, date: st.today?.date)
     }
 
-    /// `takti alerts test [name]`: posts the samples whatever the settings say, outside the
+    /// `eevn alerts test [name]`: posts the samples whatever the settings say, outside the
     /// once-a-day bookkeeping (nothing is saved), and answers the command line with what happened.
     func postTestAlerts(_ names: String?) async {
         let kinds = AlertTest.parse(names) ?? AlertTest.Kind.allCases
@@ -685,8 +685,8 @@ final class AppModel: ObservableObject {
     }
 
     /// Once, after the data folder was copied from Hiljaa's: copies the feed addresses to
-    /// Takti's keychain items (macOS may ask once per item, since Hiljaa saved them), and turns
-    /// open at login on when Hiljaa was opening at login. Takti can't remove Hiljaa's own
+    /// Eevn's keychain items (macOS may ask once per item, since Hiljaa saved them), and turns
+    /// open at login on when Hiljaa was opening at login. Eevn can't remove Hiljaa's own
     /// login item; that stays in System Settings > General > Login Items until removed there.
     func carryOverFromHiljaa() {
         let paths = engine.paths

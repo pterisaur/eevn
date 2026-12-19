@@ -1,4 +1,4 @@
-"""Seed a Takti home with a plausible cycle for snapshots. Not used by the app.
+"""Seed an Eevn home with a plausible cycle for snapshots. Not used by the app.
 
 Readings start Dec 8 (as if the app was installed then); Dec 1-5 come from a CodexBar
 report when one is given, so the chart shows both measured and estimated bars.

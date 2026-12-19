@@ -190,7 +190,7 @@ final class PaletteSchemeTests: XCTestCase {
             a.draw(at: .zero)
             NSGraphicsContext.restoreGraphicsState()
         }
-        text("Takti palettes: light (top) and dark (bottom). Sample chart, pace words and the chat line's emoji: Today on pace uses the middle color, Month only the first and third. Sand has no emoji, so sand palettes show on pace in the first color.", NSPoint(x: pad, y: 14), size: 14, weight: .semibold)
+        text("Eevn palettes: light (top) and dark (bottom). Sample chart, pace words and the chat line's emoji: Today on pace uses the middle color, Month only the first and third. Sand has no emoji, so sand palettes show on pace in the first color.", NSPoint(x: pad, y: 14), size: 14, weight: .semibold)
         // Sample month: 12 past workdays (times the share), today, 9 ahead.
         let past = [0.55, 1.04, 0.3, 1.43, 1.14, 0.95, 1.89, 0.8, 1.53, 1.24, 0.7, 1.2]
         for (i, s) in Palette.schemes.enumerated() {

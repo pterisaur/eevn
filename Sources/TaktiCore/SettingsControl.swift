@@ -1,7 +1,7 @@
 import Foundation
 import PaceCore
 
-// The `takti settings` and `takti days-off` commands. Every change goes through
+// The `eevn settings` and `eevn days-off` commands. Every change goes through
 // SettingsStore.mutate, the same logged path the app uses, so undo and the change log work.
 
 /// A Mac calendar the app can see: name, account and id only, never its events.
@@ -107,6 +107,20 @@ public enum SettingsControl {
                        guard let tz = TimeZone(identifier: v) else { throw FetchError("\(v) isn't a time zone. Use an IANA name, like America/Denver.") }
                        s.timeZoneID = tz.identifier
                        return "work hours time zone set to \(tz.identifier)"
+                   }),
+        SettingKey(name: "week-start", values: "a day of the week, like sunday or monday",
+                   get: { s, _ in Weekdays.name(s.weekStart) },
+                   set: { s, v, _ in
+                       guard let d = Weekdays.parse(v) else { throw FetchError("\(v) isn't a day of the week. Use a name, like sunday or monday.") }
+                       s.weekStart = d
+                       return "week starts on \(Weekdays.name(d))"
+                   }),
+        SettingKey(name: "regular-days-off", values: "regular days off, like sat,sun or fri (never all seven; none for a seven-day week)",
+                   get: { s, _ in Weekdays.list(s.regularDaysOff) },
+                   set: { s, v, _ in
+                       let days = try Weekdays.parseList(v)
+                       s.regularDaysOff = days
+                       return "regular days off set to \(Weekdays.list(days))"
                    }),
         SettingKey(name: "auto-repace", values: "on or off",
                    get: { s, _ in onOff(s.autoRepace) },
@@ -362,7 +376,7 @@ public enum SettingsControl {
             throw FetchError("More than one calendar is called \(v): " + named.map { "\($0.id) (\($0.account))" }.joined(separator: ", ") + ". Use the id.")
         }
         if ctx.calendars.isEmpty {
-            throw FetchError("Takti hasn't listed your Mac calendars yet. Open Takti, grant calendar access under Days off, then try again.")
+            throw FetchError("Eevn hasn't listed your Mac calendars yet. Open Eevn, grant calendar access under Days off, then try again.")
         }
         throw FetchError("No calendar called \(v). Calendars: \(ctx.calendars.map(\.title).joined(separator: ", ")).")
     }
@@ -409,7 +423,8 @@ public enum DaysOffControl {
         return WorkCalendar.iso(c.year!, c.month!, c.day!)
     }
 
-    public static func isWeekend(_ iso: String) -> Bool { WorkCalendar.isWeekend(iso) }
+    /// The default weekend (Saturday and Sunday); the plans below use the settings' own days off.
+    public static func isWeekend(_ iso: String) -> Bool { WorkCalendar.isRegularDayOff(iso) }
 
     /// What an add or remove would do.
     public struct Plan: Sendable {
@@ -424,14 +439,14 @@ public enum DaysOffControl {
         return f == l ? f : "\(f) to \(l)"
     }
 
-    /// Days off added in Takti (weekdays only; weekends are never workdays), with an
+    /// Days off added in Eevn (weekdays only; weekends are never workdays), with an
     /// optional label. `worked`: the days are worked anyway, whatever marks them off.
     /// `half`: half days, off from the midpoint of work hours (each counts as 0.5 workday).
     public static func add(_ spec: String, label: String?, worked: Bool, half: Bool = false, to s: Settings) throws -> Plan {
         let all = try dates(spec)
-        let days = all.filter { !isWeekend($0) }
-        let weekends = all.filter(isWeekend)
-        guard !days.isEmpty else { throw FetchError("\(spec) has only weekend days, which are never workdays.") }
+        let days = all.filter { !s.isRegularDayOff($0) }
+        let weekends = all.filter { s.isRegularDayOff($0) }
+        guard !days.isEmpty else { throw FetchError("\(spec) has only regular days off, which are never workdays.") }
         guard !(worked && half) else { throw FetchError("Use --half or --worked, not both.") }
         var next = s
         let name = label?.trimmingCharacters(in: .whitespaces).nilIfEmpty
@@ -460,19 +475,19 @@ public enum DaysOffControl {
                     description: "\(what): \(span(days))\(name.map { !worked ? " (\($0))" : "" } ?? "")", settings: next)
     }
 
-    /// Deletes days added in Takti (whole or half) and their labels. A date that a public
+    /// Deletes days added in Eevn (whole or half) and their labels. A date that a public
     /// holiday, a calendar or the no-work-days file also takes off stays off; `add --worked`
     /// works it anyway.
     public static func remove(_ spec: String, from s: Settings) throws -> Plan {
         let all = try dates(spec)
-        let days = all.filter { !isWeekend($0) }
-        guard !days.isEmpty else { throw FetchError("\(spec) has only weekend days, which are never workdays.") }
+        let days = all.filter { !s.isRegularDayOff($0) }
+        guard !days.isEmpty else { throw FetchError("\(spec) has only regular days off, which are never workdays.") }
         var next = s
         for d in days {
             next.daysOff.remove(d)
             next.dayOffLabels[d] = nil
         }
-        return Plan(dates: days, weekends: all.filter(isWeekend),
+        return Plan(dates: days, weekends: all.filter { s.isRegularDayOff($0) },
                     description: "day\(days.count == 1 ? "" : "s") off removed: \(span(days))", settings: next)
     }
 
@@ -499,20 +514,20 @@ public enum DaysOffControl {
         let calendarHalf = engine.calendarHalfDays()
         let candidates = Set(holidays.keys).union(calendarDays.keys).union(imported).union(s.daysOff.added)
             .union(s.daysOff.removed).union(s.daysOff.half)
-        return candidates.filter { $0 >= from && $0 <= through && !isWeekend($0) }.sorted().compactMap { d in
+        return candidates.filter { $0 >= from && $0 <= through && !s.isRegularDayOff($0) }.sorted().compactMap { d in
             guard let w = DayWinner.resolve(d, holidays: holidays, calendar: calendarDays, calendarHalf: calendarHalf,
                                             file: imported, daysOff: s.daysOff, labels: s.dayOffLabels) else { return nil }
             let label = w.kind == .calendar || w.kind == .calendarHalf ? calendarDays[d]!.joined(separator: "; ")
                 : (w.kind == .file ? "Day off" : w.label)
             if w.worked {
-                return Entry(date: d, label: label, source: "working anyway (set in Takti)", off: false)
+                return Entry(date: d, label: label, source: "working anyway (set in Eevn)", off: false)
             }
             let source: String
             switch w.kind {
             case .holiday: source = holidaySource
             case .calendar, .calendarHalf: source = "calendar"
             case .file: source = "no-work-days file"
-            case .added, .addedHalf: source = "added in Takti"
+            case .added, .addedHalf: source = "added in Eevn"
             }
             return Entry(date: d, label: label, source: source, off: true, half: w.isHalf)
         }

@@ -104,7 +104,7 @@ final class FeedTests: XCTestCase {
     }
 
     func tempHome() -> URL {
-        let u = FileManager.default.temporaryDirectory.appendingPathComponent("takti-feeds-\(UUID().uuidString)")
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("eevn-feeds-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: u) }
         return u

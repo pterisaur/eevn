@@ -6,7 +6,7 @@ import PaceCore
 /// once today is past its allowance. "|" marks where pace says spending should be by now.
 /// Elements are two spaces apart; in chat those are no-break spaces, because Markdown folds
 /// ordinary runs of spaces into one. The exact numbers (carried over, workdays ahead or
-/// behind) stay in the panel and `takti status`; the line keeps to one row in chat.
+/// behind) stay in the panel and `eevn status`; the line keeps to one row in chat.
 public enum ChatLine {
     /// The leading dot. Three colors, like the Today row's cells; with the Month row it keeps
     /// two (on pace shows the first color), like the Month row's cells (the owner, 2026-12-17).
@@ -35,6 +35,11 @@ public enum ChatLine {
     /// The space between elements (two spaces), and between words and "\u{2022}".
     static let gap = "  "
     static let sep = "  \u{2022}  "
+    /// Monospaced output (the terminal status line and CLI) gives "\u{2022}" one space on each
+    /// side; proportional chat text keeps `sep`.
+    static let monoSep = " \u{2022} "
+    /// A line for monospaced output: every `sep` as `monoSep`.
+    public static func monospaced(_ s: String) -> String { s.replacingOccurrences(of: sep, with: monoSep) }
     /// The chat form of `gap`: two no-break spaces, which Markdown keeps.
     public static let chatGap = "\u{00A0}\u{00A0}"
     static let white = "\u{2B1C}"
@@ -47,7 +52,9 @@ public enum ChatLine {
     /// (thin spaces take a whole column each there).
     public static let usedUpTerminal = "\u{25A2} "
     /// The line for a terminal: used-up days as `usedUpTerminal`.
-    public static func terminalForm(_ s: String) -> String { s.replacingOccurrences(of: usedUp, with: usedUpTerminal) }
+    public static func terminalForm(_ s: String) -> String {
+        monospaced(s.replacingOccurrences(of: usedUp, with: usedUpTerminal))
+    }
 
     /// Month row cell for a day's spend against the share: blue unless the day ran far ahead
     /// (1.5x the share or more), which is red. No middle color in emoji.
@@ -196,6 +203,11 @@ public enum ChatLine {
     /// The terminal status line: the same view in true color, then the line's text.
     public static func statusLine(text: String, plan p: PlanResult, pastSpends: [Double], dark: Bool,
                                   scheme: PaletteScheme = Palette.scheme(nil)) -> String {
+        monospaced(statusLineBody(text: text, plan: p, pastSpends: pastSpends, dark: dark, scheme: scheme))
+    }
+
+    static func statusLineBody(text: String, plan p: PlanResult, pastSpends: [Double], dark: Bool,
+                               scheme: PaletteScheme) -> String {
         guard let r = text.range(of: " Claude budget: ") else { return text }
         let lead = String(text[..<r.lowerBound])
         let rest = String(text[r.upperBound...])

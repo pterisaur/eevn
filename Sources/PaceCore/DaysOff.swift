@@ -41,16 +41,18 @@ public struct DaysOff: Codable, Equatable, Sendable {
 
     /// Full days off and half days, one winner per date. `higher` is every full day off
     /// from public holidays and calendars, `file` the no-work-days file, `calendarHalf` the
-    /// calendar half days. Weekends are dropped.
-    public func resolve(higher: Set<String> = [], file: Set<String> = [], calendarHalf: Set<String> = [])
+    /// calendar half days. Regular days off (`regularDaysOff`, weekend by default) are dropped.
+    public func resolve(higher: Set<String> = [], file: Set<String> = [], calendarHalf: Set<String> = [],
+                        regularDaysOff: Set<Int> = WorkCalendar.weekend)
         -> (off: Set<String>, half: Set<String>) {
+        let regular = WorkCalendar.validDaysOff(regularDaysOff)
         let halfDays = calendarHalf.subtracting(higher)
             .union(half.subtracting(higher).subtracting(calendarHalf).subtracting(file))
             .subtracting(removed)
-            .filter { !WorkCalendar.isWeekend($0) }
+            .filter { !WorkCalendar.isRegularDayOff($0, regular) }
         let off = higher.union(file).union(added)
             .subtracting(removed).subtracting(halfDays)
-            .filter { !WorkCalendar.isWeekend($0) }
+            .filter { !WorkCalendar.isRegularDayOff($0, regular) }
         return (off, halfDays)
     }
 

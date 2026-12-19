@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the menu bar panel and `takti status` say before the first reading, in plain words,
+/// What the menu bar panel and `eevn status` say before the first reading, in plain words,
 /// from the last fetch's error (never the error's technical fallback list).
 public enum FirstRun {
     public static func notice(lastError: String?, attempted: Bool) -> String {

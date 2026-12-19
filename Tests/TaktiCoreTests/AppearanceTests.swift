@@ -9,7 +9,7 @@ final class AppearanceTests: XCTestCase {
     var store: SettingsStore!
 
     override func setUp() {
-        home = FileManager.default.temporaryDirectory.appendingPathComponent("takti-appearance-\(UUID().uuidString)")
+        home = FileManager.default.temporaryDirectory.appendingPathComponent("eevn-appearance-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         store = SettingsStore(paths: Paths(root: home))
     }

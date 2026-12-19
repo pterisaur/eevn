@@ -1,7 +1,7 @@
 import XCTest
 @testable import TaktiCore
 
-/// `takti settings get open-at-login` prints the request and what macOS last reported.
+/// `eevn settings get open-at-login` prints the request and what macOS last reported.
 final class LoginItemTests: XCTestCase {
     func state(_ s: String) -> LoginItemState { LoginItemState(status: s, at: Date(timeIntervalSince1970: 0)) }
 

@@ -18,7 +18,7 @@ final class KeychainAccessTests: XCTestCase {
 
     /// The real tool, on an item that does not exist (nothing secret is read).
     func testRunnerReportsAMissingItem() {
-        XCTAssertEqual(SecurityTool.run(["find-generic-password", "-s", "takti-test-no-such-item-\(UUID().uuidString)", "-w"], timeout: 5), .failed)
+        XCTAssertEqual(SecurityTool.run(["find-generic-password", "-s", "eevn-test-no-such-item-\(UUID().uuidString)", "-w"], timeout: 5), .failed)
     }
 
     func testInterpretExitStatus() {

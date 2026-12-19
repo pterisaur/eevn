@@ -19,7 +19,7 @@ public enum Signals {
 }
 
 /// Notification permission, written by the app (it alone can ask macOS) and read into
-/// status.json, so `takti status --json` and `takti alerts test` can say why alerts are silent.
+/// status.json, so `eevn status --json` and `eevn alerts test` can say why alerts are silent.
 public struct NotificationState: Codable, Equatable, Sendable {
     /// authorized, provisional, denied, notDetermined, or error.
     public var state: String
@@ -53,7 +53,7 @@ public struct AlertState: Codable, Equatable, Sendable {
     public var fired: [Double]
 }
 
-/// Reads and writes Takti's files. Used by the app (which also fetches) and the CLI (which never fetches).
+/// Reads and writes Eevn's files. Used by the app (which also fetches) and the CLI (which never fetches).
 public struct Engine: Sendable {
     public let paths: Paths
     public var settingsStore: SettingsStore { SettingsStore(paths: paths) }
@@ -65,7 +65,7 @@ public struct Engine: Sendable {
 
     public func readingFile() -> ReadingFile { JSON.read(ReadingFile.self, from: paths.reading) ?? ReadingFile() }
     public func history() -> [HistoryEntry] { JSON.readLines(HistoryEntry.self, from: paths.history) }
-    /// What the local scan needs: Takti's time zone and the cap cycle's start.
+    /// What the local scan needs: Eevn's time zone and the cap cycle's start.
     public func localScanWindow(now: Date = Clock.now()) -> (timeZone: TimeZone, cycleStart: Date) {
         (settingsStore.load().timeZone, LocalReport.cycleStart(reading: readingFile().reading, now: now))
     }
@@ -85,14 +85,15 @@ public struct Engine: Sendable {
     /// calendar cached in holidays.json, or nothing ("none"). A chosen feed replaces the
     /// Mac's holidays; it is never added to them.
     public func holidayDays(settings: Settings? = nil) -> [String: String] {
-        let choice = (settings ?? settingsStore.load()).holidayCalendarID
+        let s = settings ?? settingsStore.load()
+        let choice = s.holidayCalendarID
         if choice == "none" { return [:] }
         // Weekends are never days off, so a holiday on a Saturday is not one.
         if let id = choice, id.hasPrefix("feed:"), let f = feeds().first(where: { "feed:\($0.id)" == id }) {
-            return f.days.compactMapValues(\.first).filter { !WorkCalendar.isWeekend($0.key) }
+            return f.days.compactMapValues(\.first).filter { !s.isRegularDayOff($0.key) }
         }
         // A removed feed (for example after undoing its removal's settings) falls back to the default.
-        return (holidayCache()?.days ?? [:]).filter { !WorkCalendar.isWeekend($0.key) }
+        return (holidayCache()?.days ?? [:]).filter { !s.isRegularDayOff($0.key) }
     }
 
     /// Days off from calendars: keyword events in the Mac calendars and the enabled
@@ -103,7 +104,8 @@ public struct Engine: Sendable {
             for (d, titles) in f.days { out[d, default: []] += titles.map { "\($0) (\(f.name))" } }
         }
         // A multi-day event over a weekend covers only its weekdays.
-        return out.filter { !WorkCalendar.isWeekend($0.key) }
+        let s = settingsStore.load()
+        return out.filter { !s.isRegularDayOff($0.key) }
     }
 
     /// Calendar days whose every day-off event is titled with "half day": workdays that

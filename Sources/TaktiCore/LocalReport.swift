@@ -44,7 +44,7 @@ public struct LocalReport: Codable, Equatable, Sendable {
 
     public static let cliPath = "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"
 
-    /// Takti's own transcript scan first; CodexBar's scan only when there are no transcripts to read.
+    /// Eevn's own transcript scan first; CodexBar's scan only when there are no transcripts to read.
     public static func run(timeZone: TimeZone, cycleStart: Date, now: Date = Date()) -> LocalReport? {
         scan(now: now, timeZone: timeZone, cycleStart: cycleStart) ?? runCodexBar()
     }

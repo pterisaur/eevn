@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 import TaktiCore
 
-/// Self-check of the menu bar panel. With TAKTI_SMOKE=1 and TAKTI_PANELCHECK=<dir>, Takti opens
+/// Self-check of the menu bar panel. With TAKTI_SMOKE=1 and TAKTI_PANELCHECK=<dir>, Eevn opens
 /// its panel and checks it: placement on the status item's screen, the look (12 pt corners,
 /// no border, its own shadow), the top edge kept while Logged cost expands and collapses,
-/// closing on Escape, the icon, another menu, another app and Takti's Details window, and the
+/// closing on Escape, the icon, another menu, another app and Eevn's Details window, and the
 /// VoiceOver tree. It writes <dir>/panel.txt (one "ok" or "FAIL" line per check, then
 /// "result: pass" or "result: fail (n)") and renders the panel with its shadow in light and
 /// dark (panel-light.png, panel-dark.png), then quits. Nothing here runs in normal use.
@@ -23,11 +23,11 @@ enum PanelCheck {
                 write()
             }
             func note(_ s: String) { lines.append("     \(s)"); write() }
-            // A check that needs Takti in front (the keyboard, or SwiftUI's accessibility tree,
-            // which it builds only for an active app) is skipped, not failed, when Takti could
+            // A check that needs Eevn in front (the keyboard, or SwiftUI's accessibility tree,
+            // which it builds only for an active app) is skipped, not failed, when Eevn could
             // not come to the front, as when started over ssh outside the logged-in session.
             var front = true
-            let noFront = "skipped: Takti could not come to the front (started outside the logged-in session, for example over ssh), so the keyboard and VoiceOver can't be checked"
+            let noFront = "skipped: Eevn could not come to the front (started outside the logged-in session, for example over ssh), so the keyboard and VoiceOver can't be checked"
             func frontCheck(_ ok: Bool, _ what: String) {
                 if ok || front { check(ok, what) } else { lines.append("skip \(what): \(noFront)"); write() }
             }
@@ -41,7 +41,7 @@ enum PanelCheck {
                 return
             }
 
-            // Another Takti may be running (the installed one): the check still runs, in this
+            // Another Eevn may be running (the installed one): the check still runs, in this
             // process only. It shares settings with it, so the one setting the check changes
             // (Logged cost expanded) is put back at the end.
             let others = NSRunningApplication.runningApplications(withBundleIdentifier: Brand.bundleID)
@@ -70,7 +70,7 @@ enum PanelCheck {
             NSApp.activate(ignoringOtherApps: true)
             await UICheck.pause(0.5)
             front = NSApp.isActive
-            if !front { note("Takti is not the active app after asking to activate; checks that need it are skipped") }
+            if !front { note("Eevn is not the active app after asking to activate; checks that need it are skipped") }
 
             // The status item.
             let b = pc.item.button
@@ -171,10 +171,20 @@ enum PanelCheck {
             for _ in 0..<10 where DetailsFront.window()?.isKeyWindow != true { await UICheck.pause(0.3) }
             let direct = DetailsFront.window()
             check(direct != nil, "Details opens when asked directly")
-            let tabs = direct?.toolbar?.items.count ?? 0
-            check(tabs > 0, "Details shows its tab strip, Settings included (\(tabs) toolbar items)")
+            check(direct?.toolbar == nil && direct?.titlebarAppearsTransparent == true && direct?.title == "This month",
+                  "This month: titled, transparent title bar, no toolbar band")
             direct?.close(); await UICheck.pause(0.5)
             check(DetailsFront.window() == nil, "Details closes")
+            // Settings, asked for directly: its own window, the sidebar under a transparent title bar.
+            SettingsFront.show(model: d.model)
+            for _ in 0..<10 where SettingsFront.window()?.isKeyWindow != true { await UICheck.pause(0.3) }
+            let sw = SettingsFront.window()
+            check(sw != nil && sw?.toolbar == nil && sw?.titlebarAppearsTransparent == true
+                  && sw?.styleMask.contains(.fullSizeContentView) == true,
+                  "Settings opens in its own window: full-size content, transparent title bar, no toolbar")
+            check(sw.map { abs($0.contentLayoutRect.width - 980) < 1 } ?? false, "Settings: 980 pt wide (\(Int(sw?.contentLayoutRect.width ?? 0)))")
+            sw?.close(); await UICheck.pause(0.5)
+            check(SettingsFront.window() == nil, "Settings closes")
 
             pc.handle(.iconClick); await UICheck.pause(0.5)
             // Details, clicked in the panel.

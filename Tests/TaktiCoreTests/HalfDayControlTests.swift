@@ -2,14 +2,14 @@ import XCTest
 @testable import TaktiCore
 @testable import PaceCore
 
-/// Half days end to end: `takti days-off add DATE --half`, the list, undo, calendar
+/// Half days end to end: `eevn days-off add DATE --half`, the list, undo, calendar
 /// events titled "half day", and the status a half day produces.
 final class HalfDayControlTests: XCTestCase {
     var dir: URL!
     var engine: Engine!
 
     override func setUp() {
-        dir = FileManager.default.temporaryDirectory.appendingPathComponent("takti-half-\(UUID().uuidString)")
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("eevn-half-\(UUID().uuidString)")
         engine = Engine(paths: Paths(root: dir))
         try? engine.settingsStore.mutate(source: "test", change: "no imports") { $0.noWorkDaysFile = "" }
     }
@@ -38,7 +38,7 @@ final class HalfDayControlTests: XCTestCase {
         XCTAssertEqual(list[0].date, "2026-12-24")
         XCTAssertTrue(list[0].half)
         XCTAssertEqual(list[0].label, "Half day")
-        XCTAssertEqual(list[0].source, "added in Takti")
+        XCTAssertEqual(list[0].source, "added in Eevn")
         XCTAssertEqual(engine.calendar().weight("2026-12-24"), 0.5)
 
         try store.undo(source: "test")

@@ -11,7 +11,7 @@ enum DayOffSource: Equatable {
     case calendar(String)
     case file
     case working(String)
-    /// A half day: its title and the kind of its source (1 added in Takti, 2 calendar).
+    /// A half day: its title and the kind of its source (1 added in Eevn, 2 calendar).
     case half(String, Int)
 
     var title: String {
@@ -51,14 +51,16 @@ enum DayOffColors {
     static func added(_ dark: Bool) -> Color { Color(hex: dark ? 0x9B87F5 : 0x6E56CF) }
     static func calendar(_ dark: Bool) -> Color { Color(hex: dark ? 0x5AA2FF : 0x2F7DE1) }
     /// Panel colors from the Days off comps.
-    static func inspector(_ dark: Bool) -> Color { Color(hex: dark ? 0x2A2A2A : 0xE8E8E8) }
-    static func card(_ dark: Bool) -> Color { Color(hex: dark ? 0x262626 : 0xF5F5F5) }
+    /// The side column is the group color and its cards the window color (the reverse of
+    /// Settings' boxes), so the cards read as raised on both modes.
+    static func inspector(_ dark: Bool) -> Color { WindowColors.group(dark) }
+    static func card(_ dark: Bool) -> Color { WindowColors.window(dark) }
     static func cardStroke(_ dark: Bool) -> Color { Color(hex: dark ? 0x3A3A3C : 0xDCDCDC) }
     static func warnFill(_ dark: Bool) -> Color { Color(hex: dark ? 0x3D2E1A : 0xFBEBD0) }
     static func warnText(_ dark: Bool) -> Color { Color(hex: dark ? 0xF5B35A : 0x8A4D00) }
 }
 
-/// The small mark before a day-off label: diamond (holiday), square (added in Takti),
+/// The small mark before a day-off label: diamond (holiday), square (added in Eevn),
 /// circle (from a calendar), dashed outline (working anyway).
 struct SourceMark: View {
     let kind: Int
@@ -79,6 +81,9 @@ struct SourceMark: View {
 
 struct DaysOffView: View {
     @ObservedObject var model: AppModel
+    /// Space above the content for a transparent title bar (the Settings window passes its
+    /// title strip, so the side column still runs to the top edge).
+    var topInset: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
     @State private var month: Date = Clock.now()
     @State private var selected: String?
@@ -87,8 +92,8 @@ struct DaysOffView: View {
     @State private var dragStart: String?
     @State private var rangeHalf: Bool
 
-    init(model: AppModel, selected: String? = nil, rangeFrom: String? = nil, rangeTo: String? = nil, rangeHalf: Bool = false) {
-        self.model = model
+    init(model: AppModel, selected: String? = nil, rangeFrom: String? = nil, rangeTo: String? = nil, rangeHalf: Bool = false, topInset: CGFloat = 0) {
+        self.model = model; self.topInset = topInset
         _selected = State(initialValue: selected)
         _rangeFrom = State(initialValue: rangeFrom)
         _rangeTo = State(initialValue: rangeTo)
@@ -103,7 +108,6 @@ struct DaysOffView: View {
     static var cal: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = WorkCalendar.denver // dates are calendar days; the zone only has to be fixed
-        c.firstWeekday = 2
         return c
     }
 
@@ -130,18 +134,19 @@ struct DaysOffView: View {
             DaysOffMonth(model: model, month: $month, selected: $selected, rangeFrom: $rangeFrom, rangeTo: $rangeTo,
                          dragStart: $dragStart, today: today, rangeHalf: $rangeHalf)
                 .padding(.horizontal, 20)
-                .padding(.top, 18)
+                .padding(.top, 18 + topInset)
                 .padding(.bottom, 18)
-                .frame(minWidth: 600, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider()
             ScrollView {
                 DaysOffSide(model: model, selected: $selected, rangeFrom: $rangeFrom, rangeTo: $rangeTo, rangeHalf: $rangeHalf, today: today)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 18)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 18 + topInset)
+                    .padding(.bottom, 18)
                     .font(.system(size: 12))
                     .controlSize(.small)
             }
-            .frame(width: 390)
+            .frame(width: 280)
             .background(DayOffColors.inspector(scheme == .dark))
         }
     }
@@ -155,10 +160,11 @@ struct DayFacts {
     let holidays: [String: String]
     let calendar: [String: [String]]
     let file: Set<String>
-    /// Half days set in Takti, and days whose calendar events are titled "half day".
+    /// Half days set in Eevn, and days whose calendar events are titled "half day".
     let half: Set<String>
     let calendarHalf: Set<String>
     let daysOff: DaysOff
+    let regularDaysOff: Set<Int>
 
     @MainActor init(model: AppModel) {
         let s = model.settings
@@ -171,12 +177,13 @@ struct DayFacts {
         half = s.daysOff.half
         calendarHalf = model.engine.calendarHalfDays()
         daysOff = s.daysOff
+        regularDaysOff = s.regularDaysOffSet
     }
 
-    /// The date's one winner (see DayWinner): holiday, calendar, file, then added in Takti.
+    /// The date's one winner (see DayWinner): holiday, calendar, file, then added in Eevn.
     func winner(_ iso: String) -> DayWinner? {
         DayWinner.resolve(iso, holidays: holidays, calendar: calendar, calendarHalf: calendarHalf,
-                          file: file, daysOff: daysOff, labels: labels)
+                          file: file, daysOff: daysOff, labels: labels, regularDaysOff: regularDaysOff)
     }
 
     func source(_ iso: String) -> DayOffSource? {
@@ -193,7 +200,7 @@ struct DayFacts {
         return w.worked ? .working(src.title) : src
     }
 
-    /// Added in Takti, whole or half (whether or not it is the winner).
+    /// Added in Eevn, whole or half (whether or not it is the winner).
     func hasAdded(_ iso: String) -> Bool { added.contains(iso) || half.contains(iso) }
 
     /// "PTO (Work)" shows as "PTO" in the cell; the card names the calendar.
@@ -231,12 +238,16 @@ struct DaysOffMonth: View {
     static let rowHeight: CGFloat = 64
 
     var cal: Calendar { DaysOffView.cal }
+    /// The first column: the "Week starts on" setting (Sunday unless set).
+    var weekStart: Int { model.settings.weekStart }
+    /// The last column, the day before the week start.
+    var weekEnd: Int { (weekStart + 5) % 7 + 1 }
 
-    /// Whole weeks (Monday first) covering the month, with the neighbors' days greyed.
+    /// Whole weeks (from the week start) covering the month, with the neighbors' days greyed.
     var weeks: [[Date]] {
         let start = cal.date(from: cal.dateComponents([.year, .month], from: month))!
         let count = cal.range(of: .day, in: .month, for: start)!.count
-        let lead = (cal.component(.weekday, from: start) + 5) % 7
+        let lead = Weekdays.lead(firstOfMonth: cal.component(.weekday, from: start), weekStart: weekStart)
         let first = cal.date(byAdding: .day, value: -lead, to: start)!
         let cells = Int(ceil(Double(lead + count) / 7)) * 7
         let all = (0..<cells).map { cal.date(byAdding: .day, value: $0, to: first)! }
@@ -244,7 +255,8 @@ struct DaysOffMonth: View {
     }
 
     func inMonth(_ d: Date) -> Bool { cal.component(.month, from: d) == cal.component(.month, from: month) }
-    func isWeekend(_ d: Date) -> Bool { [1, 7].contains(cal.component(.weekday, from: d)) }
+    /// One of the regular days off (Saturday and Sunday unless set).
+    func isWeekend(_ d: Date) -> Bool { model.settings.regularDaysOffSet.contains(cal.component(.weekday, from: d)) }
 
     var title: String {
         let f = DateFormatter()
@@ -278,7 +290,8 @@ struct DaysOffMonth: View {
                 Text(title).font(.system(size: 20, weight: .semibold))
                 Text("\(Rounded.workdaysLeft(c.workdays)) workdays this month \u{2022} \(Rounded.workdaysLeft(c.off)) day\(c.off == 1 ? "" : "s") off")
                     .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                Spacer(minLength: 8)
                 HStack(spacing: 6) {
                     navButton(.left, -1, "Previous month")
                     Button("Today") { month = Clock.now(); selected = nil; rangeFrom = nil; rangeTo = nil }
@@ -288,7 +301,7 @@ struct DaysOffMonth: View {
             }
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    ForEach(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], id: \.self) {
+                    ForEach(Weekdays.ordered(from: weekStart).map { Weekdays.short[$0 - 1] }, id: \.self) {
                         Text($0).font(.system(size: 11)).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6).padding(.bottom, 4)
                     }
@@ -361,8 +374,8 @@ struct DaysOffMonth: View {
         let prev = DaysOffView.iso(cal.date(byAdding: .day, value: -1, to: d)!)
         let next = DaysOffView.iso(cal.date(byAdding: .day, value: 1, to: d)!)
         let half = facts.isHalf(key)
-        let joinsPrev = !half && !facts.isHalf(prev) && src != nil && facts.source(prev) == src && cal.component(.weekday, from: d) != 2
-        let joinsNext = !half && !facts.isHalf(next) && src != nil && facts.source(next) == src && cal.component(.weekday, from: d) != 1
+        let joinsPrev = !half && !facts.isHalf(prev) && src != nil && facts.source(prev) == src && cal.component(.weekday, from: d) != weekStart
+        let joinsNext = !half && !facts.isHalf(next) && src != nil && facts.source(next) == src && cal.component(.weekday, from: d) != weekEnd
         let outside = !inMonth(d)
         let isSelected = selected == key && rangeFrom == nil
         let ranged = inRange.contains(key)
@@ -386,8 +399,8 @@ struct DaysOffMonth: View {
                 // the last day of a range whose last day is a half day.
                 let preview = ranged && src == nil
                 let wd = cal.component(.weekday, from: d)
-                let previewPrev = preview && wd != 2 && inRange.contains(prev) && facts.source(prev) == nil
-                let previewNext = preview && wd != 1 && inRange.contains(next) && facts.source(next) == nil
+                let previewPrev = preview && wd != weekStart && inRange.contains(prev) && facts.source(prev) == nil
+                let previewNext = preview && wd != weekEnd && inRange.contains(next) && facts.source(next) == nil
                     && !(rangeHalf && next == inRange.max())
                 bar(src, dark: dark, joinsPrev: preview ? previewPrev : joinsPrev, joinsNext: preview ? previewNext : joinsNext,
                     outside: outside, preview: preview)
@@ -411,8 +424,8 @@ struct DaysOffMonth: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Fmt.day(key))\(src.map { ", \($0.title)\(half ? ", half day" : "")" } ?? (weekend ? ", weekend" : ""))")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("\(Fmt.day(key))\(src.map { ", \($0.title)\(half ? ", half day" : "")" } ?? (weekend ? ", \(model.settings.regularDayOffWord.lowercased())" : ""))")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     func dayNumber(_ d: Date, key: String, outside: Bool) -> some View {
@@ -458,9 +471,9 @@ struct DaysOffMonth: View {
         let dark = scheme == .dark
         let noAccess = model.calendarAuth != .granted && model.feeds.isEmpty
         return HStack(spacing: 14) {
-            HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Color.primary.opacity(0.08)).frame(width: 10, height: 10); Text("Weekend") }
+            HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(Color.primary.opacity(0.08)).frame(width: 10, height: 10); Text(model.settings.regularDayOffWord) }
             HStack(spacing: 5) { SourceMark(kind: 0, color: DayOffColors.holiday(dark)); Text("Public holiday") }
-            HStack(spacing: 5) { SourceMark(kind: 1, color: DayOffColors.added(dark)); Text("Added in Takti") }
+            HStack(spacing: 5) { SourceMark(kind: 1, color: DayOffColors.added(dark)); Text("Added in Eevn") }
             HStack(spacing: 5) {
                 SourceMark(kind: 2, color: noAccess ? .secondary : DayOffColors.calendar(dark))
                 Text(noAccess ? "Calendar (no access)" : "From calendar")
@@ -491,12 +504,13 @@ struct DaysOffSide: View {
     @State private var icsMatch = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 8) {
             card
-            if let role = adding {
-                AddFeedForm(model: model, role: role) { adding = nil }
-            }
-            readsFrom
+            label("Calendars")
+            calendarsCard
+            label("Event words")
+            boxed(keywordsBlock)
+            syncFooter
             DisclosureGroup(isExpanded: $otherSources) {
                 otherSourcesBody.padding(.top, 6)
             } label: {
@@ -517,35 +531,45 @@ struct DaysOffSide: View {
                 DayCard(model: model, day: selected ?? today, isToday: (selected ?? today) == today)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(DayOffColors.card(scheme == .dark)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DayOffColors.cardStroke(scheme == .dark), lineWidth: 1))
+        .modifier(SideCard())
     }
 
-    // MARK: Reads from
+    /// A section label above a card: 12 pt semibold, secondary, with 8 pt above it.
+    func label(_ t: String) -> some View {
+        Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            .padding(.top, 8)
+    }
 
-    var readsFrom: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Reads from").font(.system(size: 13, weight: .semibold))
-                Spacer()
-                if model.calendarAuth == .granted || !model.feeds.isEmpty {
-                    Button(model.syncingCalendars ? "Syncing\u{2026}" : "Sync now") { model.syncNow() }
-                        .buttonStyle(OutlineButtonStyle()).disabled(model.syncingCalendars)
-                }
-            }
-            switch model.calendarAuth {
-            case .granted: grantedBody
-            case .denied where model.lastCalendarSync != nil || model.engine.calendarDaysCache() != nil: deniedBanner; grantedBody
-            default: firstRunBody
+    func boxed<C: View>(_ c: C) -> some View { c.modifier(SideCard()) }
+
+    // MARK: Calendars
+
+    @ViewBuilder var calendarsCard: some View {
+        switch model.calendarAuth {
+        case .granted: boxed(grantedBody)
+        case .denied where model.lastCalendarSync != nil || model.engine.calendarDaysCache() != nil:
+            deniedBanner
+            boxed(grantedBody)
+        default: boxed(firstRunBody)
+        }
+    }
+
+    /// Below the cards: when calendars last synced and how many days off they gave this
+    /// cycle, with Sync now.
+    var syncFooter: some View {
+        HStack(alignment: .center, spacing: 8) {
+            syncLine.frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            if model.calendarAuth == .granted || !model.feeds.isEmpty {
+                Button(model.syncingCalendars ? "Syncing\u{2026}" : "Sync now") { model.syncNow() }
+                    .buttonStyle(OutlineButtonStyle()).disabled(model.syncingCalendars)
             }
         }
+        .padding(.top, 8)
     }
 
     var firstRunBody: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Takti can\u{2019}t see your calendars yet. With access, it finds all-day events like \u{201C}OOO\u{201D} or \u{201C}PTO\u{201D} and marks those days off for you. It only reads; it never changes your calendars.")
+            Text("Eevn can\u{2019}t see your calendars yet. With access, it finds all-day events like \u{201C}OOO\u{201D} or \u{201C}PTO\u{201D} and marks those days off for you. It only reads; it never changes your calendars.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if model.calendarAuth == .denied {
                 Button("Open System Settings") { openPrivacySettings() }.buttonStyle(FilledButtonStyle()).controlSize(.small)
@@ -557,7 +581,6 @@ struct DaysOffSide: View {
             holidaysRow
             feedList
             addFeedLink(.daysOff)
-            keywordsBlock
         }
     }
 
@@ -593,8 +616,6 @@ struct DaysOffSide: View {
             }
             feedList
             addFeedLink(.daysOff)
-            keywordsBlock
-            syncLine
         }
     }
 
@@ -623,6 +644,7 @@ struct DaysOffSide: View {
                 Text("Add calendar by URL\u{2026}").tag("add-url")
             }
             .labelsHidden()
+            .popover(isPresented: addingBinding(.holidays), arrowEdge: .bottom) { addFeedPopover(.holidays) }
             .fixedSize()
             .controlSize(.small)
             Text(holidaySourceNote).foregroundStyle(.secondary).lineLimit(1)
@@ -662,6 +684,17 @@ struct DaysOffSide: View {
         Button("+ Add calendar by URL\u{2026}") { adding = role }
             .buttonStyle(HoverLinkStyle())
             .font(.system(size: 12))
+            .popover(isPresented: addingBinding(role), arrowEdge: .bottom) { addFeedPopover(role) }
+    }
+
+    /// The "Add calendar by URL" form opens as a popover anchored to what opened it: the link
+    /// (days off) or the Public holidays menu (holidays).
+    func addingBinding(_ role: CalendarFeed.Role) -> Binding<Bool> {
+        Binding(get: { adding == role }, set: { if !$0 { adding = nil } })
+    }
+
+    func addFeedPopover(_ role: CalendarFeed.Role) -> some View {
+        AddFeedForm(model: model, role: role) { adding = nil }.frame(width: 340)
     }
 
     var keywordsBlock: some View {
@@ -723,7 +756,7 @@ struct DaysOffSide: View {
         let facts = DayFacts(model: model)
         let first = model.status.plan.map { _ in String(today.prefix(7)) + "-01" } ?? String(today.prefix(7)) + "-01"
         let days = Set(facts.calendar.keys).union(facts.holidays.keys).filter { $0 >= first && $0.prefix(7) == today.prefix(7) }
-        return days.filter { facts.isOff($0, weekend: DaysOffView.date($0).map { [1, 7].contains(DaysOffView.cal.component(.weekday, from: $0)) } ?? true) }.count
+        return days.filter { facts.isOff($0, weekend: model.settings.isRegularDayOff($0) || DaysOffView.date($0) == nil) }.count
     }
 
     // MARK: Other sources
@@ -764,7 +797,7 @@ struct DayCard: View {
     let isToday: Bool
     @Environment(\.colorScheme) private var scheme
 
-    var weekend: Bool { DaysOffView.date(day).map { [1, 7].contains(DaysOffView.cal.component(.weekday, from: $0)) } ?? false }
+    var weekend: Bool { model.settings.isRegularDayOff(day) }
 
     var heading: String {
         guard let d = DaysOffView.date(day) else { return day }
@@ -784,12 +817,14 @@ struct DayCard: View {
                 Text(heading).font(.system(size: 13, weight: .semibold))
             }
             if weekend {
-                Text("Weekend. Weekends are never workdays.").foregroundStyle(.secondary)
+                Text(model.settings.regularDaysOffSet == WorkCalendar.weekend
+                     ? "Weekend. Weekends are never workdays."
+                     : "Regular day off. Regular days off are never workdays.").foregroundStyle(.secondary)
             } else if let src {
                 switch src {
                 case .added(let l):
                     Text(l ?? "Day off").font(.system(size: 12))
-                    Text("Source: added in Takti").foregroundStyle(.secondary)
+                    Text("Source: added in Eevn").foregroundStyle(.secondary)
                     HStack(spacing: 8) {
                         Button("Remove this day off") { removeAdded() }
                         Button("Make it a half day") { model.change("half day: \(day)") { $0.daysOff.addHalf(day) } }
@@ -797,7 +832,7 @@ struct DayCard: View {
                     .buttonStyle(OutlineButtonStyle())
                 case .half(let t, let kind):
                     Text(t).font(.system(size: 12))
-                    Text("Half day, off after \(DaysOffView.halfEnd(model.settings)). " + (kind == 1 ? "Source: added in Takti" : sourceLine(facts)))
+                    Text("Half day, off after \(DaysOffView.halfEnd(model.settings)). " + (kind == 1 ? "Source: added in Eevn" : sourceLine(facts)))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if kind == 1 {
                         HStack(spacing: 8) {
@@ -818,9 +853,9 @@ struct DayCard: View {
                     workAnyway(false)
                 }
                 if facts.winner(day)?.shadowedAdded == true {
-                    // Added in Takti too, but a higher source wins; the entry can still be removed.
+                    // Added in Eevn too, but a higher source wins; the entry can still be removed.
                     HStack(spacing: 8) {
-                        Text("Also added in Takti. The source above takes priority.").foregroundStyle(.secondary)
+                        Text("Also added in Eevn. The source above takes priority.").foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Remove") { removeAdded() }.buttonStyle(OutlineButtonStyle())
                     }
@@ -842,7 +877,7 @@ struct DayCard: View {
     func sourceLine(_ facts: DayFacts) -> String {
         if facts.holidays[day] != nil {
             let byURL = model.settings.holidayCalendarID?.hasPrefix("feed:") == true ? ", by URL" : ""
-            return "Source: Public holidays calendar (\(model.holidayCalendarTitle ?? "Holidays")\(byURL)), picked under Reads from"
+            return "Source: Public holidays calendar (\(model.holidayCalendarTitle ?? "Holidays")\(byURL)), picked under Calendars"
         }
         if let c = facts.calendar[day]?.first, let open = c.range(of: " (", options: .backwards) {
             let cal = c[open.upperBound...].dropLast()
@@ -877,7 +912,7 @@ struct RangeCard: View {
 
     var weekdays: [String] {
         WorkCalendar.dates(from: from, through: to).filter { d in
-            DaysOffView.date(d).map { ![1, 7].contains(DaysOffView.cal.component(.weekday, from: $0)) } ?? false
+            DaysOffView.date(d) != nil && !model.settings.isRegularDayOff(d)
         }
     }
 
@@ -895,7 +930,7 @@ struct RangeCard: View {
         }
     }
 
-    /// Weekdays in the range that were added in Takti (whole or half).
+    /// Weekdays in the range that were added in Eevn (whole or half).
     var addedDays: [String] {
         let facts = DayFacts(model: model)
         return weekdays.filter { facts.hasAdded($0) }
@@ -952,7 +987,7 @@ struct RangeCard: View {
                         onDone()
                     }
                     .buttonStyle(OutlineButtonStyle())
-                    .help("Removes the days in this range that were added in Takti")
+                    .help("Removes the days in this range that were added in Eevn")
                 }
                 Button("Cancel") { onDone() }.buttonStyle(OutlineButtonStyle())
             }
@@ -1000,7 +1035,7 @@ struct AddFeedForm: View {
             }
             .pickerStyle(.radioGroup)
             .font(.system(size: 12))
-            Text("The address is kept in your keychain, never in Takti\u{2019}s files. Takti reads the calendar every 6 hours.")
+            Text("The address is kept in your keychain, never in Eevn\u{2019}s files. Eevn reads the calendar every 6 hours.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).font(.system(size: 11)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
@@ -1014,7 +1049,6 @@ struct AddFeedForm: View {
         }
         .font(.system(size: 12))
         .padding(13)
-        .background(RoundedRectangle(cornerRadius: 8).fill(scheme == .dark ? Color(hex: 0x333333) : Color.white))
     }
 }
 
@@ -1176,5 +1210,18 @@ struct DateField: View {
                 .labelsHidden().datePickerStyle(.graphical).environment(\.timeZone, DaysOffView.cal.timeZone)
                 .padding(8)
         }
+    }
+}
+
+/// A Days off side-column card: window color, a 0.5 pt separator border, 8 pt corners, 12 pt inside.
+struct SideCard: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(DayOffColors.card(scheme == .dark)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DayOffColors.cardStroke(scheme == .dark), lineWidth: 0.5))
     }
 }

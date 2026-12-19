@@ -22,7 +22,7 @@ Success: the menu bar number matches the real cap within $1 over a full workday,
 
 ## Positioning
 
-General usage trackers (CodexBar and similar) pace a cap by calendar time, which reads as "ahead of pace" on every workday and quietly in her favor on weekends. Takti paces by workdays only, with each workday filling between work hours, and always re-paces today's allowance from what is actually left. It is also readable and controllable by Claude itself (status JSON, a command line, a Claude Code plugin), so Claude can plan its own spend.
+General usage trackers (CodexBar and similar) pace a cap by calendar time, which reads as "ahead of pace" on every workday and quietly in her favor on weekends. Eevn paces by workdays only, with each workday filling between work hours, and always re-paces today's allowance from what is actually left. It is also readable and controllable by Claude itself (status JSON, a command line, a Claude Code plugin), so Claude can plan its own spend.
 
 ## Operating Context
 
@@ -40,7 +40,7 @@ General usage trackers (CodexBar and similar) pace a cap by calendar time, which
 - Terminology: **allowance** (today's re-paced spendable amount), **left today**, **plan** (the workday plan line), **ahead/behind plan** in dollars and in workdays, **re-pace** (restart the plan line from today), **day off**, **cap**, **reset**.
 - First release is unsigned (others right-click to open); no Apple Developer account.
 - Out of scope: other providers, 5-hour and weekly windows, personal plans, widgets, sounds, confetti, share cards, Windows and Linux.
-- Name: Takti, chosen by the owner on 2026-12-14. German for a slow match, the slow-burning fuse that carries a flame at a steady rate (said LOON-teh). It lives in one constant.
+- Name: Eevn, chosen by the owner on 2026-12-14. German for a slow match, the slow-burning fuse that carries a flame at a steady rate (said LOON-teh). It lives in one constant.
 
 ## Brand Commitments
 

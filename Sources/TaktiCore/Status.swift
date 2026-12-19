@@ -1,7 +1,7 @@
 import Foundation
 import PaceCore
 
-/// The one JSON shape for status.json and `takti status --json`.
+/// The one JSON shape for status.json and `eevn status --json`.
 public struct Status: Codable, Equatable, Sendable {
     public struct ReadingInfo: Codable, Equatable, Sendable {
         public var takenAt: Date
@@ -212,18 +212,30 @@ public struct Words: Sendable {
     /// "1.0 workdays behind pace", "on pace", "5.6 workdays ahead of pace".
     public var paceWords: String {
         if p.autoRepace, p.isWorkday { return autoWords }
+        return stateWords
+    }
+
+    /// The month's pace alone, never the auto re-pace dollars.
+    var stateWords: String {
         let w = Rounded.workdays(p.workdaysDelta)
         switch p.state {
         case .onPace: return "on pace"
         case .behind: return p.workdaysDelta < 0 && w != "0.0" ? "\(w) workdays behind pace" : "behind pace"
         case .ahead, .farAhead:
+            // Always a count, and never more workdays ahead than the month has left.
+            // Past the workdays left, the count is the workdays left, written as the Workdays
+            // left row writes it ("10.5", "10").
+            if p.workdaysDelta > p.workdaysLeft + 1e-9 {
+                let left = Rounded.workdaysLeft(max(0, p.workdaysLeft))
+                return left == "0" ? "far ahead of pace" : "\(left) workdays ahead of pace"
+            }
             if p.workdaysDelta > 0 && w != "0.0" { return "\(w) workdays ahead of pace" }
             return p.state == .farAhead ? "far ahead of pace" : "ahead of pace"
         }
     }
 
     /// The chat line's short form: "behind pace", "on pace", "ahead of pace" (the workday
-    /// count stays in the panel and `takti status`).
+    /// count stays in the panel and `eevn status`).
     public var shortPaceWords: String {
         if p.autoRepace, p.isWorkday { return shortAutoWords }
         switch p.state {
@@ -237,10 +249,10 @@ public struct Words: Sendable {
     var autoWords: String {
         guard let t = rt else { return "on pace" }
         let mark = Rounded.whole(p.paceMarkDollars ?? 0)
-        if p.mode == .autoWentOver { return "\(Money.whole(t.spent - t.allowance)) over today\u{2019}s \(Money.whole(t.allowance))" }
+        if p.mode == .autoWentOver { return "\(Money.whole(t.spent - t.allowance)) over" }
         switch p.state {
-        case .behind: return "\(Money.whole(mark - t.spent)) behind today\u{2019}s pace"
-        case .ahead, .farAhead: return "\(Money.whole(t.spent - mark)) ahead of today\u{2019}s pace"
+        case .behind: return "\(Money.whole(mark - t.spent)) behind pace"
+        case .ahead, .farAhead: return "\(Money.whole(t.spent - mark)) ahead of pace"
         case .onPace: return "on pace"
         }
     }
@@ -262,7 +274,10 @@ public struct Words: Sendable {
         guard p.autoRepace, p.mode != .even else { return nil }
         let was = Money.whole(Rounded.whole(p.originalShare))
         if p.mode == .autoWentOver { return "\(Money.whole(Rounded.whole(p.futureShare))) a day from tomorrow \u{2022} plan was \(was)" }
-        return "\(Money.whole(Rounded.whole(p.share))) a day \u{2022} plan was \(was)"
+        // The line above already says "of $<share>", so the share is not said twice.
+        let share = Money.whole(Rounded.whole(p.share))
+        if let t = rt, Money.whole(t.allowance) == share { return "plan was \(was)" }
+        return "\(share) a day \u{2022} plan was \(was)"
     }
 
     public var nextWorkday: String? { p.futureWorkdays.first }
@@ -285,8 +300,10 @@ public struct Words: Sendable {
 
         if p.capUsedUp {
             d.headline = "$0 left this month"
-            let over = Rounded.whole(r.usedDollars) - Rounded.whole(r.limitDollars)
-            d.paceLines = ["\(Money.whole(over)) over the \(Money.whole(Rounded.whole(r.limitDollars))) monthly cap \u{2022} resets \(d.resets)"]
+            // No share left: the pace phrase alone (the cap and the reset are in the rows below).
+            // The whole rest of the month is spent, so it is ahead by every workday left.
+            let left = Rounded.workdaysLeft(max(0, p.workdaysLeft))
+            d.paceLines = [left == "0" ? "far ahead of pace" : "\(left) workdays ahead of pace"]
             d.todayLabel = "Today \u{2022} monthly cap used up"
         } else if p.beforeFirstWorkday, let next = nextWorkday {
             let share = Money.whole(Rounded.whole(p.share))
@@ -295,16 +312,10 @@ public struct Words: Sendable {
             d.todayLabel = "Next workday \(Fmt.day(next)) \u{2022} $0 of \(share)"
         } else if let t = rt {
             d.headline = "\(Money.whole(max(0, t.left))) left today"
-            if p.autoRepace {
-                d.paceLines = [p.state == .onPace && p.mode != .autoWentOver ? "of \(Money.whole(t.allowance)) today \u{2022} on pace" : autoWords]
-                if let n = autoNote { d.noteLines = [n] }
-            } else if p.state == .onPace {
-                d.paceLines = ["of \(Money.whole(t.allowance)) today \u{2022} on pace"]
-            } else if p.overToday {
-                d.paceLines = ["\(Money.whole(t.spent - t.allowance)) over today\u{2019}s \(Money.whole(t.allowance))", paceWords]
-            } else {
-                d.paceLines = [paceWords]
-            }
+            // "of $54 • on pace": today's share and the pace phrase, in every state. The
+            // headline already says "today", and the Today caption has spent of share.
+            d.paceLines = ["of \(Money.whole(t.allowance)) \u{2022} \(paceWords)"]
+            if p.autoRepace, let n = autoNote { d.noteLines = [n] }
             d.todayLabel = "Today \(Money.whole(t.spent)) of \(Money.whole(t.allowance))"
             if t.carry > 0 { d.todayLabel += " \u{2022} incl. \(Money.whole(t.carry)) carried over" }
             // The time label goes with the tick: shown whenever the pace mark is, re-paced or not.

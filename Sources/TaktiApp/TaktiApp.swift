@@ -2,7 +2,7 @@ import TaktiCore
 import PaceCore
 import SwiftUI
 
-/// Owns the model and the menu bar panel (PanelController: Takti's own status item and
+/// Owns the model and the menu bar panel (PanelController: Eevn's own status item and
 /// borderless panel, in place of MenuBarExtra's window).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A menu bar app keeps running with no window open; hiding the panel must not quit it.
-        ProcessInfo.processInfo.disableAutomaticTermination("Takti lives in the menu bar")
+        ProcessInfo.processInfo.disableAutomaticTermination("Eevn lives in the menu bar")
         // One running copy: a second launch shows the first one and quits. Then, once, an
         // offer to move into Applications (moving relaunches from there).
         if FirstLaunch.handOffToRunningCopy() || FirstLaunch.offerMoveToApplications() {
@@ -29,13 +29,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// Opening Takti again (from Applications, Spotlight or a second launch) shows the Details
+    /// Opening Eevn again (from Applications, Spotlight or a second launch) shows the Details
     /// window, or Settings with a note when the menu bar icon can't be seen.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard let item = panel?.item else { return true }
         if FirstLaunch.iconIsHidden(item) {
             model.hiddenIconNote = FirstLaunch.hiddenNote
-            DetailsFront.show(model: model, tab: 2)
+            SettingsFront.show(model: model)
         } else {
             DetailsFront.show(model: model)
         }
@@ -48,7 +48,7 @@ struct TaktiApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        // Kept, never inserted: it keeps Takti a menu bar app, so no window opens at launch.
+        // Kept, never inserted: it keeps Eevn a menu bar app, so no window opens at launch.
         // Its status item can still come back visible (seen on a Mac upgraded from the build
         // that used it), so PanelController hides any item that is not its own. The Details
         // window is made by DetailsFront, not by a scene here.
@@ -104,6 +104,8 @@ enum MenuBarImage {
     /// Bars and gauge: 15 pt, the Claude logo's drawn size (its 16 pt box holds about 15 pt of
     /// drawing), so all three marks look the same size beside the amount.
     static let size = NSSize(width: 15, height: 16)
+    /// The gauge sits in a 16 by 16 box, its 15 pt ring centered (0.5 pt clear on every side).
+    static let gaugeSide: CGFloat = 16
     /// The logo's box: 16 pt (whole points, so it stays sharp at 1x), close to CodexBar's
     /// Claude mark.
     static let sparkSide: CGFloat = 16
@@ -114,6 +116,7 @@ enum MenuBarImage {
         switch g {
         case .claudeSpark: return sparkSide
         case .none: return 0
+        case .gauge: return gaugeSide
         default: return size.width
         }
     }
@@ -150,7 +153,7 @@ enum MenuBarImage {
                 // the rest is solid pale tint, never an outline. Solid, not segmented: at 1x the
                 // segment gaps fall under a pixel.
                 let lw = 3.0, r = (15 - lw) / 2
-                let c = NSPoint(x: size.width / 2, y: 15.5 - 7.5)
+                let c = NSPoint(x: gaugeSide / 2, y: 15.5 - 7.5)
                 let ring = NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
                 ring.lineWidth = lw
                 faint.setStroke()
@@ -194,16 +197,21 @@ enum MenuBarImage {
     static func render(_ st: Status, settings s: TaktiCore.Settings, dark: Bool) -> NSImage {
         let g = glyph(s)
         let state = markState(st)
-        // Black and white: a template at full strength, always, so macOS tints it like the other
-        // menu bar icons and the amount (white on dark, black on light). Only unlit parts use the
-        // pale tint. No dimming without a reading: the "–" already says that, and a half-strength
-        // mark read as faded next to the system icons (the owner, 2026-12-17).
-        guard MenuBarMarkState.usesPaletteColors(s.menuBarColor) else {
+        // Black and white: a template, so macOS tints it like the other menu bar icons and the
+        // amount (white on dark, black on light). Only unlit parts use the pale tint.
+        let mono = !MenuBarMarkState.usesPaletteColors(s.menuBarColor)
+        // No reading yet (first run): the whole mark in the unlit color, logo included, since
+        // there is no pace to show.
+        if st.reading == nil {
+            let ink = mono ? NSColor.black : (dark ? NSColor.white : NSColor.black.withAlphaComponent(0.85))
+            let pale = ink.withAlphaComponent(ink.alphaComponent * paleAlpha)
+            return image(g, .out, tint: pale, paleInk: ink, template: mono)
+        }
+        guard !mono else {
             return image(g, state, tint: .black, template: true)
         }
-        let strength: CGFloat = st.reading == nil ? 0.5 : 1
         let text = dark ? NSColor.white : NSColor.black
-        let tint = NSColor(s.scheme.pace(paceFor(state), dark: dark)).withAlphaComponent(strength)
+        let tint = NSColor(s.scheme.pace(paceFor(state), dark: dark))
         return image(g, state, tint: tint, paleInk: text.withAlphaComponent(dark ? 1 : 0.85), template: false)
     }
 
