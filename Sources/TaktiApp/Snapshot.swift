@@ -23,6 +23,8 @@ enum Snapshot {
                 host(PopoverView(model: model).fixedSize(), width: 340, dark: dark, to: "\(dir)/\(tag)popover-\(mode).png")
                 host(MenuBarPreview(model: model), width: 200, dark: dark, to: "\(dir)/\(tag)menubar-\(mode).png")
             }
+            // The widgets, side by side as on the Figma Widgets page (2x, transparent around them).
+            WidgetSnapshot.write(model, to: "\(dir)/\(tag)widgets.png")
             host(PopoverView(model: model, tipAt: 5).fixedSize(), width: 340, dark: false, to: "\(dir)/\(tag)popover-tooltip-light.png")
             Prefs.defaults.set(true, forKey: "loggedCostExpanded")
             host(PopoverView(model: model).fixedSize(), width: 340, dark: false, to: "\(dir)/\(tag)popover-logged-light.png")
@@ -96,7 +98,7 @@ enum Snapshot {
                 // month, then Settings at each pane, and the Changelog sheet's content.
                 for dark in [false, true] {
                     let mode = dark ? "dark" : "light"
-                    hostWindow(model, settings: nil, width: 1130, height: 746, dark: dark, to: "\(dir)/\(tag)window-month-\(mode).png")
+                    hostWindow(model, settings: nil, width: 1130, height: 837, dark: dark, to: "\(dir)/\(tag)window-month-\(mode).png")
                     for sec in SettingsSection.allCases where sec != .daysOff {
                         hostWindow(model, settings: sec, width: 980, height: 610, dark: dark, to: "\(dir)/\(tag)window-settings-\(sec.rawValue)-\(mode).png")
                     }
@@ -186,7 +188,7 @@ enum Snapshot {
             WindowChrome.configure(w, title: sec.title)
         } else {
             w = NSWindow(contentViewController: WindowChrome.host(DetailsWindow(model: model)))
-            WindowChrome.configure(w, title: "This month")
+            WindowChrome.configure(w, title: DetailsWindow.title(model))
         }
         w.appearance = appearance
         w.setContentSize(NSSize(width: width, height: height))
@@ -195,10 +197,22 @@ enum Snapshot {
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         guard let frame = w.contentView?.superview else { return }
         frame.layoutSubtreeIfNeeded()
-        guard let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+        guard let rep = scaledRep(frame) else { return }
         frame.cacheDisplay(in: frame.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         w.orderOut(nil)
+    }
+
+    /// Test aid: TAKTI_SNAPSHOT_SCALE=2 renders at 2x (for README images) even on a 1x display.
+    static func scaledRep(_ v: NSView) -> NSBitmapImageRep? {
+        let k = CGFloat(Double(Env.all["TAKTI_SNAPSHOT_SCALE"] ?? "") ?? 1)
+        guard k > 1 else { return v.bitmapImageRepForCachingDisplay(in: v.bounds) }
+        let b = v.bounds
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(b.width * k), pixelsHigh: Int(b.height * k),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = b.size
+        return rep
     }
 
     /// Renders inside a real offscreen window with the chosen appearance, so AppKit-backed
@@ -219,7 +233,7 @@ enum Snapshot {
         w.orderFrontRegardless()
         hv.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        guard let rep = hv.bitmapImageRepForCachingDisplay(in: hv.bounds) else { return }
+        guard let rep = scaledRep(hv) else { return }
         hv.cacheDisplay(in: hv.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         w.orderOut(nil)

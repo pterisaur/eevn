@@ -1,11 +1,11 @@
 {
-  "name": "takti",
+  "name": "eevn",
   "owner": { "name": "pterisaur" },
   "plugins": [
     {
-      "name": "takti",
+      "name": "eevn",
       "source": "./plugin",
-      "description": "Workday pacing for the Claude Enterprise monthly cap: pace lines and /pace"
+      "description": "Daily pacing for a Claude Enterprise monthly cap or a Claude weekly limit: pace lines and /pace"
     }
   ]
 }

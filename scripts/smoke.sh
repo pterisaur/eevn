@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Opens the app, so it runs on the test Mac unless EEVN_UI_HERE is set.
+[[ -n $EEVN_UI_HERE ]] || exec zsh "${0:A:h}/on-test-mac.sh" ${0:t} - "$@"
 # Launches the built app against seeded files only (no keychain, network or
 # notification prompt), checks it stays up and writes status.json, then quits it.
 # The CLI is exercised against the same files.

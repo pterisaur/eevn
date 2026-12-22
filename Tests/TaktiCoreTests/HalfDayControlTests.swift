@@ -93,7 +93,8 @@ final class HalfDayControlTests: XCTestCase {
         XCTAssertEqual(p.dayFraction, 1)
         XCTAssertEqual(Rounded.today(p)!.allowance, 245)
         XCTAssertEqual(s0.display.headline, "$235 left today")
-        XCTAssertEqual(s0.display.caption, "Workday 13 of 22.5 \u{2022} half day, ends 12:30 PM \u{2022} height is each day\u{2019}s spend")
+        // A half day keeps only "half day, ends …" after the count, so the caption fits 308 pt.
+        XCTAssertEqual(s0.display.caption, "Workday 13 of 22.5 \u{2022} half day, ends 12:30 PM")
         XCTAssertEqual(s0.display.workdaysLeft, "10")
 
         // Re-pace: $800 over the half day and 10 workdays after it (10.5) = $76.19.

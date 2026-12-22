@@ -29,6 +29,10 @@ public struct Paths: Sendable {
     public var notifications: URL { root.appendingPathComponent("notifications.json") }
     public var localReport: URL { root.appendingPathComponent("local-report.json") }
 
+    /// What the widgets draw. In a folder of its own: the widget extension is sandboxed and may
+    /// read this folder only.
+    public var widget: URL { root.appendingPathComponent("widget/widget.json") }
+
     /// Folder names used before the product was renamed, newest first. The first
     /// one found moves to the current folder the first time the default folder is used.
     static let formerFolderNames = ["Lunte", "Dagtis"]
@@ -151,8 +155,7 @@ public struct Settings: Codable, Equatable, Sendable {
     /// A no-work-days.json to import days off from, read fresh on every update. None by
     /// default; set one with `eevn settings set no-work-days-file PATH`.
     public var noWorkDaysFile: String?
-    /// Used only when the account's dollar cap cannot be read and the CodexBar
-    /// snapshot percentage is the fallback.
+    /// Used only when the account reports its spend but no dollar limit.
     public var capFallbackDollars: Double = 1000
     public var baseline: Baseline?
     /// Shares of today's allowance that raise a notification, once each per day.
@@ -200,8 +203,21 @@ public struct Settings: Codable, Equatable, Sendable {
     /// unless set. Never all seven (that would leave no workdays).
     public var regularDaysOff: [Int] = [1, 7]
 
-    /// `regularDaysOff` as the set the pace math uses (all seven falls back to the weekend).
-    public var regularDaysOffSet: Set<Int> { WorkCalendar.validDaysOff(Set(regularDaysOff)) }
+    /// The regular days off on a weekly limit, kept apart from the monthly ones: none unless
+    /// chosen, since the week's limit also runs over the weekend.
+    public var weeklyRegularDaysOff: [Int] = []
+    /// True when the account has a weekly limit. Not saved: `SettingsStore.load` reads it from the
+    /// last reading, so every part of Eevn uses the days off that go with the plan.
+    public var onWeeklyPlan = false
+
+    /// The regular days off in force for the account's plan.
+    public var activeRegularDaysOff: [Int] {
+        get { onWeeklyPlan ? weeklyRegularDaysOff : regularDaysOff }
+        set { if onWeeklyPlan { weeklyRegularDaysOff = newValue } else { regularDaysOff = newValue } }
+    }
+
+    /// `activeRegularDaysOff` as the set the pace math uses (all seven falls back to the weekend).
+    public var regularDaysOffSet: Set<Int> { WorkCalendar.validDaysOff(Set(activeRegularDaysOff)) }
 
     /// What the calendar calls a regular day off: "Weekend" for Saturday and Sunday.
     public var regularDayOffWord: String { regularDaysOffSet == WorkCalendar.weekend ? "Weekend" : "Regular day off" }
@@ -239,6 +255,9 @@ public struct Settings: Codable, Equatable, Sendable {
         if let d = try c.decodeIfPresent([Int].self, forKey: .regularDaysOff) {
             regularDaysOff = Array(WorkCalendar.validDaysOff(Set(d))).sorted()
         }
+        if let d = try c.decodeIfPresent([Int].self, forKey: .weeklyRegularDaysOff), Set(d).count < 7 {
+            weeklyRegularDaysOff = d.filter { (1...7).contains($0) }.sorted()
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -264,12 +283,13 @@ public struct Settings: Codable, Equatable, Sendable {
         try c.encodeIfPresent(menuBarColor, forKey: .menuBarColor)
         try c.encode(weekStart, forKey: .weekStart)
         try c.encode(regularDaysOff, forKey: .regularDaysOff)
+        if !weeklyRegularDaysOff.isEmpty { try c.encode(weeklyRegularDaysOff, forKey: .weeklyRegularDaysOff) }
     }
 
     enum CodingKeys: String, CodingKey {
         case hours, daysOff, noWorkDaysFile, capFallbackDollars, baseline, alertThresholds, driftAlertWorkdays, autoRepace, holidayCalendarID, lowAllowanceAlert, dayOffKeywords, daysOffCalendarIDs, timeZoneID, openAtLogin, dayOffLabels
         case palette, appIcon, menuBarMark, menuBarColor
-        case weekStart, regularDaysOff
+        case weekStart, regularDaysOff, weeklyRegularDaysOff
     }
 
     /// The chosen palette (the default for none or an unknown id).
@@ -349,7 +369,9 @@ public struct SettingsStore: Sendable {
     public init(paths: Paths = Paths()) { self.paths = paths }
 
     public func load() -> Settings {
-        JSON.read(Settings.self, from: paths.settings) ?? Settings()
+        var s = JSON.read(Settings.self, from: paths.settings) ?? Settings()
+        s.onWeeklyPlan = JSON.read(ReadingFile.self, from: paths.reading)?.reading?.isWeekly ?? false
+        return s
     }
 
     @discardableResult

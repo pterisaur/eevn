@@ -819,7 +819,7 @@ struct DayCard: View {
             if weekend {
                 Text(model.settings.regularDaysOffSet == WorkCalendar.weekend
                      ? "Weekend. Weekends are never workdays."
-                     : "Regular day off. Regular days off are never workdays.").foregroundStyle(.secondary)
+                     : "Regular day off. Regular days off are \(model.settings.onWeeklyPlan ? "skipped" : "never workdays").").foregroundStyle(.secondary)
             } else if let src {
                 switch src {
                 case .added(let l):

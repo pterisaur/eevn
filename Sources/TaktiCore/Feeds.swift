@@ -5,7 +5,7 @@ import Security
 
 /// A calendar added by its iCal (ICS) address, for example a Google Calendar's
 /// "Secret address in iCal format". The address itself is never stored here: it lives in
-/// Eevn's own keychain item (service `FeedSecrets.service`, account = feed id).
+/// a keychain item saved through macOS's keychain tool (`ToolFeedSecrets`, account = feed id).
 public struct CalendarFeed: Codable, Equatable, Sendable, Identifiable {
     public enum Role: String, Codable, Sendable {
         /// Read for days off: events titled with one of the keywords.

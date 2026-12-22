@@ -62,6 +62,8 @@ enum DetailsFront {
                     note("show: +\(delay)s window not visible")
                     return
                 }
+                // A cold start from a widget click may not be active yet.
+                if !NSApp.isActive { NSApp.activate() }
                 w.orderFrontRegardless()
                 w.makeKey()
                 note("show: +\(delay)s visible, key \(w.isKeyWindow), app active \(NSApp.isActive)")
@@ -74,8 +76,8 @@ enum DetailsFront {
         let hc = WindowChrome.host(DetailsWindow(model: model))
         let w = NSWindow(contentViewController: hc)
         w.identifier = NSUserInterfaceItemIdentifier(id)
-        WindowChrome.configure(w, title: "This month")
-        w.setContentSize(NSSize(width: 1130, height: 746))
+        WindowChrome.configure(w, title: DetailsWindow.title(model))
+        w.setContentSize(NSSize(width: 1130, height: 837))
         let restored = w.setFrameUsingName("TaktiDetails")
         // A saved frame on a display that is gone (or mostly off every screen) is not used.
         if !restored || !NSScreen.screens.contains(where: { $0.visibleFrame.intersection(w.frame).width > 200 }) { w.center() }

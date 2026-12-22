@@ -66,11 +66,20 @@ public struct Engine: Sendable {
     public func readingFile() -> ReadingFile { JSON.read(ReadingFile.self, from: paths.reading) ?? ReadingFile() }
     public func history() -> [HistoryEntry] { JSON.readLines(HistoryEntry.self, from: paths.history) }
     /// What the local scan needs: Eevn's time zone and the cap cycle's start.
-    public func localScanWindow(now: Date = Clock.now()) -> (timeZone: TimeZone, cycleStart: Date) {
-        (settingsStore.load().timeZone, LocalReport.cycleStart(reading: readingFile().reading, now: now))
+    public func localScanWindow(now: Date = Clock.now()) -> (timeZone: TimeZone, cycleStart: Date, weekly: Bool) {
+        let r = readingFile().reading
+        return (settingsStore.load().timeZone, LocalReport.cycleStart(reading: r, now: now), r?.isWeekly ?? false)
     }
 
     public func localReport() -> LocalReport? { JSON.read(LocalReport.self, from: paths.localReport) }
+    /// The report of the cycle being paced; nil when the last scan covers another one (the account
+    /// changed plans, or a new week began). The monthly report keeps showing while it is replaced.
+    public func currentReport(now: Date = Clock.now()) -> LocalReport? {
+        guard let r = localReport() else { return nil }
+        let w = localScanWindow(now: now)
+        if w.weekly || r.since != nil { return r.since.map { abs($0.timeIntervalSince(w.cycleStart)) < 120 } == true ? r : nil }
+        return r
+    }
     public func saveLocalReport(_ r: LocalReport) { try? JSON.write(r, to: paths.localReport) }
 
     /// Public holidays the app read from the chosen calendar (holidays.json).
@@ -186,10 +195,13 @@ public struct Engine: Sendable {
                                     localToday: localToday(now: now), series: series(now: now),
                                     holidays: holidays, calendarHalf: calendarHalfDays(), now: now)
         s.diagnostics = file.fetch.diagnostics.map(Redact.addresses)
-        if let rep = localReport() {
+        if let rep = currentReport(now: now) {
             let cal = calendar(now: now)
-            let since = ISO8601DateFormatter.dateOnly.string(from: LocalReport.cycleStart(reading: file.reading, now: now))
+            let begin = LocalReport.cycleStart(reading: file.reading, now: now)
+            let weekly = file.reading?.isWeekly ?? false
+            let since = weekly ? cal.clock(begin).date : ISO8601DateFormatter.dateOnly.string(from: begin)
             s.logged = Status.LoggedInfo.build(report: rep, today: cal.clock(now).date, since: since)
+            if weekly { s.logged?.weekly = true }
         }
         s.lastError = s.lastError.map(Redact.addresses)
         s.notifications = JSON.read(NotificationState.self, from: paths.notifications)
@@ -203,17 +215,22 @@ public struct Engine: Sendable {
         file.fetch.lastAttemptAt = now
         if let diagnostics { file.fetch.diagnostics = diagnostics }
         switch result {
-        case .success(let r):
-            // A cached fallback (TokenTracker, CodexBar) can be older than the reading already
-            // kept; never replace a newer reading with an older one.
+        case .success(var r):
+            // A weekly account can leave out the reset until the new week is first used.
+            if r.isWeekly, r.resetsAt == nil, let old = file.reading, old.isWeekly, var t = old.resetsAt {
+                while t <= r.takenAt { t = t.addingTimeInterval(WeekCycle.length) }
+                r.resetsAt = t
+            }
+            // Never replace a newer reading with an older one.
             if let kept = file.reading, kept.takenAt > r.takenAt {
                 file.fetch.lastError = nil
                 break
             }
             file.reading = r
             file.fetch.lastError = nil
-            try? JSON.append(HistoryEntry(t: r.takenAt, used: r.usedDollars, limit: r.limitDollars, source: r.source),
-                             to: paths.history)
+            var h = HistoryEntry(t: r.takenAt, used: r.usedDollars, limit: r.limitDollars, source: r.source)
+            if r.isWeekly { h.plan = .weekly; h.resetsAt = r.resetsAt }
+            try? JSON.append(h, to: paths.history)
         case .failure(let e):
             file.fetch.lastError = String(describing: e)
         }
@@ -231,14 +248,15 @@ public struct Engine: Sendable {
             throw FetchError("No reading yet, so there is nothing to re-pace from.")
         }
         guard !p.autoRepace else { throw FetchError("Auto re-pace is on; it re-paces by itself.") }
-        guard t.isWorkday else { throw FetchError("Today is not a workday; re-pace on a workday.") }
+        guard t.isWorkday else { throw FetchError(p.isWeekly ? "Today is a day off; re-pace on a day that counts." : "Today is not a workday; re-pace on a workday.") }
         let b = Baseline(date: t.date, spendBefore: p.spendBeforeToday, resetsAt: r.resetsAt, setAt: now,
                          spentAtRepace: p.spentToday, fractionAtRepace: p.dayFraction)
         let left = p.futureWorkdays.reduce(p.todayWeight) { $0 + p.weight($1) }
         let newShare = left > 0 ? max(0, r.limitDollars - p.spendBeforeToday) / left : 0
         let delta = Rounded.delta(old: p.share, new: newShare)
+        let amt = Amount(p)
         let sign = delta >= 0 ? "+" : "-"
-        try settingsStore.mutate(source: source, change: "re-paced \(t.date): \(sign)\(Money.whole(abs(delta))) a day (\(Money.whole(Rounded.whole(p.share))) to \(Money.whole(Rounded.whole(newShare))))") {
+        try settingsStore.mutate(source: source, change: "re-paced \(t.date): \(sign)\(amt.whole(abs(delta))) a day (\(amt.whole(p.share)) to \(amt.whole(newShare)))") {
             $0.baseline = b
         }
         return b
@@ -279,7 +297,7 @@ public struct Engine: Sendable {
                                 spentAtRepace: p.spentToday, fractionAtRepace: p.dayFraction)
             let left = p.futureWorkdays.reduce(p.todayWeight) { $0 + p.weight($1) }
             let newShare = left > 0 ? max(0, r.limitDollars - p.spendBeforeToday) / left : 0
-            change += "; re-paced \(t.date): \(Money.whole(Rounded.whole(newShare))) a day (was \(Money.whole(Rounded.whole(p.share))))"
+            change += "; re-paced \(t.date): \(Amount(p).whole(newShare)) a day (was \(Amount(p).whole(p.share)))"
         }
         try settingsStore.mutate(source: source, change: change) {
             $0.autoRepace = true

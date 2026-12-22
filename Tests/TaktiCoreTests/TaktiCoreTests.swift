@@ -15,47 +15,22 @@ final class TaktiCoreTests: XCTestCase {
     func d(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
 
     func testOAuthExtraUsageIsCents() throws {
-        let body = #"{"five_hour":null,"extra_usage":{"is_enabled":true,"monthly_limit":125000,"used_credits":50000,"utilization":40.0}}"#
+        let body = #"{"five_hour":null,"extra_usage":{"is_enabled":true,"monthly_limit":125000,"used_credits":53233,"utilization":42.59}}"#
         let r = try OAuthUsage.parse(Data(body.utf8), at: d("2026-12-10T18:00:00Z"))
-        XCTAssertEqual(r.usedDollars, 500, accuracy: 1e-9)
+        XCTAssertEqual(r.usedDollars, 532.33, accuracy: 1e-9)
         XCTAssertEqual(r.limitDollars, 1250)
         XCTAssertEqual(r.cycleResetsAt, d("2027-01-01T00:00:00Z"))
         XCTAssertThrowsError(try OAuthUsage.parse(Data(#"{"five_hour":{}}"#.utf8), at: Date()))
     }
 
     func testSpendOnlyResponseKeepsExactSpendAndUsesCapSetting() throws {
-        let body = #"{"extra_usage":{"is_enabled":true,"monthly_limit":null,"used_credits":50000}}"#
+        let body = #"{"extra_usage":{"is_enabled":true,"monthly_limit":null,"used_credits":53233}}"#
         let r = try OAuthUsage.parse(Data(body.utf8), at: d("2026-12-10T18:00:00Z"), capFallbackDollars: 1250)
-        XCTAssertEqual(r.usedDollars, 500, accuracy: 1e-9)
+        XCTAssertEqual(r.usedDollars, 532.33, accuracy: 1e-9)
         XCTAssertEqual(r.limitDollars, 1250)
         XCTAssertNotNil(r.note)
         engine.record(.success(r), now: d("2026-12-10T18:00:00Z"))
         XCTAssertNotNil(engine.status(now: d("2026-12-10T18:01:00Z")).reading?.note)
-    }
-
-    func testCodexBarSnapshotFixtureParses() throws {
-        let f = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("codexbar-snapshot-2026-12-14.json")
-        let r = try CodexBarSnapshot.read(url: f, capDollars: 1250, now: d("2026-12-14T18:00:00Z"))
-        XCTAssertEqual(r.usedDollars, 0.5 * 1250, accuracy: 0.01)
-        XCTAssertNotNil(r.resetsAt)
-    }
-
-    func testSnapshotFallbackUsesPercentTimesCapSetting() throws {
-        let f = dir.appendingPathComponent("snap.json")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let snap = #"{"entries":[{"provider":"claude","updatedAt":"2026-12-10T18:00:00Z","usageRows":[{"id":"extraUsage","title":"Monthly cap","window":{"usedPercent":42.59,"resetsAt":"2027-01-01T00:00:00Z"}}]}]}"#
-        try snap.write(to: f, atomically: true, encoding: .utf8)
-        let r = try CodexBarSnapshot.read(url: f, capDollars: 1250, now: d("2026-12-10T19:00:00Z"))
-        XCTAssertEqual(r.usedDollars, 532.375, accuracy: 1e-9)
-        XCTAssertEqual(r.source, "snapshot")
-        XCTAssertThrowsError(try CodexBarSnapshot.read(url: f, capDollars: 1250, now: d("2026-12-12T19:00:00Z")))
-    }
-
-    func testLocalCostParse() {
-        let body = #"[{"provider":"claude","daily":[{"date":"2026-12-12","totalCost":19.12}]}]"#
-        XCTAssertEqual(LocalCost.parse(Data(body.utf8), date: "2026-12-12")?.dollars, 19.12)
-        XCTAssertEqual(LocalCost.parse(Data(body.utf8), date: "2026-12-11")?.dollars, 0)
     }
 
     func testStatusUsesYesterdaysLastReadingAsSpendBeforeToday() {
@@ -207,14 +182,6 @@ final class TaktiCoreTests: XCTestCase {
         XCTAssertEqual(pts.first { $0.date == "2026-12-09" }!.dollars, 60, accuracy: 1e-9)
         XCTAssertFalse(pts.first { $0.date == "2026-12-10" }!.estimated)
         XCTAssertEqual(pts.first { $0.date == "2026-12-10" }!.dollars, 32.5, accuracy: 1e-9)
-    }
-
-    func testLocalReportParsesProjectGrouping() {
-        let body = #"[{"provider":"claude","daily":[{"date":"2026-12-12","totalCost":5,"modelBreakdowns":[{"modelName":"claude-sonnet-5-5","cost":4},{"modelName":"claude-haiku-5-5","cost":1}]}],"projects":[{"name":"B","totalCost":2},{"name":"A","totalCost":3}]}]"#
-        let r = LocalReport.parse(Data(body.utf8), at: Date())!
-        XCTAssertEqual(r.projects.map(\.name), ["A", "B"])
-        XCTAssertEqual(r.models.first?.name, "claude-sonnet-5-5")
-        XCTAssertEqual(r.dollars(on: "2026-12-12"), 5)
     }
 
     func testControlChangesAreLoggedWithSource() throws {

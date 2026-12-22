@@ -20,9 +20,14 @@ struct DaysChart: View {
     var days: [ChartDay] { model.days }
     var barWidth: CGFloat {
         let n = CGFloat(max(1, days.count))
+        if model.weekly { return min(24, slot - Self.gap) }
         return (Self.width - Self.gap * (n - 1)) / n
     }
-    func x(_ i: Int) -> CGFloat { CGFloat(i) * (barWidth + Self.gap) }
+    /// A week's bars are centered over their weekdays, each in an equal part of the width.
+    var slot: CGFloat { Self.width / CGFloat(max(1, days.count)) }
+    func x(_ i: Int) -> CGFloat { model.weekly ? CGFloat(i) * slot + (slot - barWidth) / 2 : CGFloat(i) * (barWidth + Self.gap) }
+    /// Bars to the 52 pt top, a 4 pt gap and the 4 pt today dot; a week adds its 13 pt weekdays.
+    var height: CGFloat { Self.top + (model.weekly ? 25 : 8) }
 
     var body: some View {
         let t = Theme(scheme, palette)
@@ -46,7 +51,7 @@ struct DaysChart: View {
                         if inside { hover(i) } else if hovered == i { hover(nil) }
                     }
                     .offset(x: x(i))
-                    .opacity(faded ? 0.45 : 1)
+                    .opacity(d.faded ? 0.3 : faded ? 0.45 : 1)
                     .accessibilityElement()
                     .accessibilityLabel(model.accessibilityLabel(i))
                     .accessibilityAddTraits(.isImage)
@@ -56,16 +61,26 @@ struct DaysChart: View {
                     .offset(x: x(i) + barWidth / 2 - 2, y: Self.top + 4)
                     .accessibilityHidden(true)
             }
+            ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
+                if let label = d.label {
+                    Text(label).font(.system(size: 10, weight: d.kind == .today ? .semibold : .regular))
+                        .foregroundStyle(d.kind == .today ? t.todayDot : t.secondary)
+                        .lineLimit(1).fixedSize()
+                        .frame(width: slot, height: 13)
+                        .offset(x: CGFloat(i) * slot, y: Self.top + 12)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         // Bars up to the 52 pt top, a 4 pt gap, the 4 pt today dot: 60 pt.
-        .frame(width: Self.width, height: Self.top + 8, alignment: .topLeading)
+        .frame(width: Self.width, height: height, alignment: .topLeading)
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) { move(-1) }
         .onKeyPress(.rightArrow) { move(1) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Daily spend, one bar per workday")
+        .accessibilityLabel(model.weekly ? "Daily use, one bar per day" : "Daily spend, one bar per workday")
     }
 
     func move(_ by: Int) -> KeyPress.Result {
@@ -149,13 +164,13 @@ struct ChartLegend: View {
     var content: some View {
         let t = Theme(scheme, palette)
         return HStack(spacing: 12) {
-            if hasSpent {
+            if hasSpent || model.placeholder {
                 SpectrumKey(theme: t)
             }
             if hasUnspent {
                 HStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 2).fill(t.unspent).frame(width: 8, height: 8)
-                    Text("unspent").lineLimit(1).fixedSize()
+                    Text(model.weekly ? "unused" : "unspent").lineLimit(1).fixedSize()
                 }
             }
         }

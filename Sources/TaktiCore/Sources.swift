@@ -14,6 +14,17 @@ public struct ClaudeCredentials: Sendable {
     public let expiresAt: Date?
     /// Where it came from, for the diagnostics line (item name, account, saved time). Never the token.
     public var origin: String = ""
+    /// "max", "enterprise": the plan Claude Code saved beside the sign-in.
+    public var subscription: String? = nil
+    /// "default_claude_max_20x": which size of the plan.
+    public var tier: String? = nil
+
+    /// "Max 20x", "Pro", "Enterprise"; nil when the sign-in doesn't say.
+    public var planName: String? {
+        guard let s = subscription, !s.isEmpty else { return nil }
+        let size = tier.flatMap { t in t.range(of: "[0-9]+x$", options: .regularExpression).map { String(t[$0]) } }
+        return ([s.prefix(1).uppercased() + s.dropFirst()] + (size.map { [$0] } ?? [])).joined(separator: " ")
+    }
 
     public static let keychainService = "Claude Code-credentials"
 
@@ -95,14 +106,16 @@ public struct ClaudeCredentials: Sendable {
               let oauth = obj["claudeAiOauth"] as? [String: Any],
               let token = oauth["accessToken"] as? String, !token.isEmpty else { return nil }
         let exp = (oauth["expiresAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
-        return ClaudeCredentials(accessToken: token, expiresAt: exp)
+        return ClaudeCredentials(accessToken: token, expiresAt: exp, subscription: oauth["subscriptionType"] as? String,
+                                 tier: oauth["rateLimitTier"] as? String)
     }
 }
 
 /// The account's own cap numbers: GET api.anthropic.com/api/oauth/usage, the
-/// `extra_usage` block (cents), as CodexBar's ClaudeOAuthUsageFetcher reads it.
+/// `extra_usage` block (cents), read the way CodexBar (MIT) does, or a weekly plan's limit
+/// (`seven_day`, percent only).
 public enum OAuthUsage {
-    public static func fetch(token: String, capFallbackDollars: Double, session: URLSession = .shared) async throws -> Reading {
+    public static func fetch(token: String, capFallbackDollars: Double, subscription: String? = nil, session: URLSession = .shared) async throws -> Reading {
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
         req.httpMethod = "GET"
         req.timeoutInterval = 30
@@ -119,29 +132,77 @@ public enum OAuthUsage {
         case 429: throw FetchError("Rate limited by the usage endpoint (429); will retry.", httpStatus: 429)
         default: throw FetchError("Usage endpoint returned HTTP \(code).", httpStatus: code)
         }
-        return try parse(data, at: Date(), capFallbackDollars: capFallbackDollars)
+        return try parse(data, at: Date(), capFallbackDollars: capFallbackDollars, subscription: subscription)
     }
 
-    public static func parse(_ data: Data, at: Date, capFallbackDollars: Double? = nil) throws -> Reading {
-        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw FetchError("Usage response was not JSON.")
+    /// Plans whose own limit is the weekly one; their `extra_usage` is spend on top of it.
+    static let weeklyPlans: Set<String> = ["max", "pro", "team"]
+
+    /// The account's plan, from what it reports: a weekly limit is a non-null weekly percentage. An
+    /// account that also reports a spend cap keeps the cap, unless its sign-in names a weekly plan.
+    static func weekly(_ obj: [String: Any], at: Date, subscription: String?) -> Reading? {
+        let extra = obj["extra_usage"] as? [String: Any]
+        let spends = extra?["is_enabled"] as? Bool != false && ((num(extra?["monthly_limit"]) ?? 0) > 0 || num(extra?["used_credits"]) != nil)
+        if spends, !weeklyPlans.contains(subscription?.lowercased() ?? "") { return nil }
+        let limits = obj["limits"] as? [[String: Any]] ?? []
+        let week = obj["seven_day"] as? [String: Any]
+        let all = limits.first { $0["kind"] as? String == "weekly_all" }
+        guard let used = num(week?["utilization_precise"]) ?? num(all?["percent_precise"]) ?? num(week?["utilization"]) ?? num(all?["percent"])
+        else { return nil }
+        var r = Reading(takenAt: at, usedDollars: max(0, used), limitDollars: 100, source: "oauth",
+                        resetsAt: date(week?["resets_at"]) ?? date(all?["resets_at"]))
+        r.plan = .weekly
+        var d = WeeklyDetails()
+        for row in (obj["seven_day_breakdown"] as? [String: Any])?["rows"] as? [[String: Any]] ?? [] {
+            guard let n = row["display_name"] as? String, let p = num(row["percent_of_limit"]) else { continue }
+            // "Other" only when there is some.
+            if row["key"] as? String == "other", p <= 0 { continue }
+            d.apps.append(.init(name: n, percent: p))
         }
+        for l in limits where l["kind"] as? String == "weekly_scoped" {
+            guard let m = (l["scope"] as? [String: Any])?["model"] as? [String: Any], let n = m["display_name"] as? String,
+                  let p = num(l["percent_precise"]) ?? num(l["percent"]) else { continue }
+            d.models.append(.init(name: n, percent: p))
+        }
+        d.fiveHourPercent = num((obj["five_hour"] as? [String: Any])?["utilization"])
+        if let on = extra?["is_enabled"] as? Bool {
+            d.extraUsage = .init(on: on, usedDollars: num(extra?["used_credits"]).map { $0 / 100 },
+                                 limitDollars: num(extra?["monthly_limit"]).map { $0 / 100 })
+        }
+        r.weekly = d
+        return r
+    }
+
+    /// Reset times come with fractions of a second that differ between readings: the nearest minute.
+    static func date(_ v: Any?) -> Date? {
+        guard let s = v as? String else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let d = f.date(from: s) ?? ISO8601DateFormatter().date(from: s) else { return nil }
+        return Date(timeIntervalSince1970: (d.timeIntervalSince1970 / 60).rounded() * 60)
+    }
+
+    public static func parse(_ data: Data, at: Date, capFallbackDollars: Double? = nil, subscription: String? = nil) throws -> Reading {
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw FetchError("Usage response was not JSON.", httpStatus: 200)
+        }
+        if let w = weekly(obj, at: at, subscription: subscription) { return w }
         guard let extra = obj["extra_usage"] as? [String: Any] else {
-            throw FetchError("The account reported no monthly spend cap (no extra_usage block).")
+            throw FetchError("The account reported no monthly spend cap (no extra_usage block).", httpStatus: 200)
         }
         if let enabled = extra["is_enabled"] as? Bool, !enabled {
-            throw FetchError("The account's monthly spend cap is turned off.")
+            throw FetchError("The account's monthly spend cap is turned off.", httpStatus: 200)
         }
         guard let used = num(extra["used_credits"]) else {
-            throw FetchError("The account reported a spend cap but no spend.")
+            throw FetchError("The account reported a spend cap but no spend.", httpStatus: 200)
         }
-        // Always cents, including Enterprise spend-only responses (CodexBar).
+        // Always cents, including Enterprise spend-only responses.
         if let limit = num(extra["monthly_limit"]), limit > 0 {
             return Reading(takenAt: at, usedDollars: used / 100, limitDollars: limit / 100, source: "oauth")
         }
         // Spend-only response: exact spend, limit from the cap setting.
         guard let cap = capFallbackDollars else {
-            throw FetchError("The account reported spend but no dollar limit.")
+            throw FetchError("The account reported spend but no dollar limit.", httpStatus: 200)
         }
         var r = Reading(takenAt: at, usedDollars: used / 100, limitDollars: cap, source: "oauth")
         r.note = "The account gave spend but no limit; the limit is the cap setting (\(cap))."
@@ -152,66 +213,5 @@ public enum OAuthUsage {
         if let d = v as? Double { return d }
         if let n = v as? NSNumber { return n.doubleValue }
         return nil
-    }
-}
-
-/// Fallback: CodexBar's widget snapshot keeps the cap's percentage (not dollars).
-public enum CodexBarSnapshot {
-    public static var defaultURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Group Containers/Y5PE65HELJ.com.steipete.codexbar/widget-snapshot.json")
-    }
-
-    /// A monthly cap moves slowly, so a snapshot up to 36h old still counts (same as extract.mjs).
-    public static func read(url: URL = defaultURL, capDollars: Double, now: Date = Date()) throws -> Reading {
-        let data: Data
-        do { data = try Data(contentsOf: url) } catch {
-            let ns = error as NSError
-            if ns.code == NSFileReadNoSuchFileError { throw FetchError("No CodexBar snapshot file.") }
-            throw FetchError("Can't open CodexBar's snapshot (macOS may be blocking access to another app's data: \(ns.localizedDescription)).")
-        }
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let entries = obj["entries"] as? [[String: Any]],
-              let claude = entries.first(where: { $0["provider"] as? String == "claude" }),
-              let rows = claude["usageRows"] as? [[String: Any]],
-              let row = rows.first(where: { $0["id"] as? String == "extraUsage" || $0["title"] as? String == "Monthly cap" }),
-              let window = row["window"] as? [String: Any],
-              let pct = OAuthUsage.num(window["usedPercent"]),
-              let updatedStr = claude["updatedAt"] as? String,
-              let updated = ISO8601DateFormatter().date(from: updatedStr)
-        else { throw FetchError("No CodexBar snapshot with a monthly cap.") }
-        guard now.timeIntervalSince(updated) < 36 * 3600 else {
-            throw FetchError("CodexBar's snapshot is more than 36 hours old.")
-        }
-        let resets = (window["resetsAt"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
-        return Reading(takenAt: updated, usedDollars: pct / 100 * capDollars, limitDollars: capDollars,
-                       source: "snapshot", resetsAt: resets)
-    }
-}
-
-/// Today's Claude Code spend from local logs, via `CodexBarCLI cost` (no keychain needed).
-public enum LocalCost {
-    public static let cliPath = "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"
-
-    public static func today(date: String) -> LocalToday? {
-        guard FileManager.default.isExecutableFile(atPath: cliPath) else { return nil }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: cliPath)
-        p.arguments = ["cost", "--provider", "claude", "--json"]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return parse(data, date: date)
-    }
-
-    public static func parse(_ data: Data, date: String) -> LocalToday? {
-        guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-              let claude = arr.first(where: { $0["provider"] as? String == "claude" }) ?? arr.first,
-              let daily = claude["daily"] as? [[String: Any]] else { return nil }
-        let cost = daily.first(where: { $0["date"] as? String == date }).flatMap { OAuthUsage.num($0["totalCost"]) } ?? 0
-        return LocalToday(date: date, dollars: cost, at: Date())
     }
 }

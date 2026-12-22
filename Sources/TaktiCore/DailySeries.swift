@@ -14,11 +14,17 @@ public struct DayPoint: Codable, Equatable, Sendable, Identifiable {
     public var isToday: Bool
     /// No cap reading and no local log entry for the day.
     public var noReading: Bool = false
+    /// Weekly: the limit was reset after this day, so it no longer counts.
+    public var beforeReset: Bool? = nil
+    /// Weekly: the day's share of a full day.
+    public var weight: Double? = nil
 }
 
 public enum DailySeries {
     public static func build(reading r: Reading, history: [HistoryEntry], local: LocalReport?,
                              calendar cal: WorkCalendar, now: Date) -> [DayPoint] {
+        if r.isWeekly { return WeeklyUse.build(reading: r, history: history, calendar: cal, now: now).days }
+        let history = history.filter { $0.plan != .weekly }
         let resets = r.cycleResetsAt
         let start = cal.cycleStart(resetsAt: resets)
         let today = cal.clock(now).date

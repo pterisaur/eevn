@@ -100,11 +100,11 @@ public enum SettingsControl {
         SettingKey(name: "work-end", values: "a time, like 17, 17:30 or 5pm (rounded to the half hour)",
                    get: { s, _ in Fmt.hour(s.hours.end) },
                    set: { s, v, _ in try setHour(&s, \.end, "end", v) }),
-        SettingKey(name: "time-zone", values: "an IANA time zone, like America/Denver, or default",
+        SettingKey(name: "time-zone", values: "an IANA time zone, like Europe/Berlin, or default",
                    get: { s, _ in s.timeZone.identifier },
                    set: { s, v, _ in
-                       if v.lowercased() == "default" { s.timeZoneID = nil; return "work hours time zone set to the default (America/Denver)" }
-                       guard let tz = TimeZone(identifier: v) else { throw FetchError("\(v) isn't a time zone. Use an IANA name, like America/Denver.") }
+                       if v.lowercased() == "default" { s.timeZoneID = nil; return "work hours time zone set to the default (this Mac's)" }
+                       guard let tz = TimeZone(identifier: v) else { throw FetchError("\(v) isn't a time zone. Use an IANA name, like Europe/Berlin.") }
                        s.timeZoneID = tz.identifier
                        return "work hours time zone set to \(tz.identifier)"
                    }),
@@ -116,10 +116,10 @@ public enum SettingsControl {
                        return "week starts on \(Weekdays.name(d))"
                    }),
         SettingKey(name: "regular-days-off", values: "regular days off, like sat,sun or fri (never all seven; none for a seven-day week)",
-                   get: { s, _ in Weekdays.list(s.regularDaysOff) },
+                   get: { s, _ in Weekdays.list(s.activeRegularDaysOff) },
                    set: { s, v, _ in
                        let days = try Weekdays.parseList(v)
-                       s.regularDaysOff = days
+                       s.activeRegularDaysOff = days
                        return "regular days off set to \(Weekdays.list(days))"
                    }),
         SettingKey(name: "auto-repace", values: "on or off",

@@ -19,6 +19,8 @@ public struct LoggedCost: Equatable, Sendable {
     public var models: [Model]
     /// Token totals over the last 30 days, when the logs carry them.
     public var tokens: LocalReport.Tokens?
+    /// Today's tokens, when the logs carry them.
+    public var todayTokens: LocalReport.Tokens? = nil
     /// Models the scan found with no published price; their cost is not in these figures.
     public var unpricedModels: [String] = []
     /// This cycle's logged dollars by where the work ran ("Claude Code", "Cowork").
@@ -84,6 +86,7 @@ public struct LoggedCost: Equatable, Sendable {
         let label = today < weekIn ?"Last 30 days (\(Fmt.monthDay(startISO)) to \(Fmt.monthDay(today)))" : "Last 30 days"
         return LoggedCost(today: r.dollars(on: today) ?? 0, last30: total, last30Label: label, models: models,
                           tokens: r.tokens.map { t in t.filter { $0.key >= startISO && $0.key <= today }.values.reduce(LocalReport.Tokens(), +) },
+                          todayTokens: r.tokens.map { $0[today] ?? LocalReport.Tokens() },
                           unpricedModels: r.unpricedModels ?? [])
     }
 }

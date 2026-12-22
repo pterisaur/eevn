@@ -15,6 +15,7 @@ struct PopoverView: View {
 
     var st: Status { model.status }
     var d: Display { st.display }
+    var weekly: Bool { st.plan?.isWeekly == true }
     var t: Theme { Theme(scheme, model.settings.scheme) }
     var paceColor: Color { t.pace(st.plan?.capUsedUp == true ? .farAhead : st.paceState) }
     var paceTextColor: Color { t.paceText(st.plan?.capUsedUp == true ? .farAhead : st.paceState) }
@@ -30,8 +31,11 @@ struct PopoverView: View {
             chartBlock
             if let n = d.notice { notice(n).padding(.top, 12) }
             divider.padding(.top, model.chart == nil ? 16 : Layout.legendToDivider).padding(.bottom, 16)
-            loggedCost
-            divider.padding(.vertical, 16)
+            // Weekly plans are paced in percent; their logged cost is in the This week window.
+            if !weekly {
+                loggedCost
+                divider.padding(.vertical, 16)
+            }
             details
                 .padding(.bottom, 16)
             actions
@@ -97,11 +101,11 @@ struct PopoverView: View {
             }
             caption
             if let chart {
-                DaysChart(model: chart, faded: st.stale, hovered: $hoverDay)
+                DaysChart(model: chart, faded: st.stale && !chart.placeholder, hovered: $hoverDay)
                     .onAppear { if let i = tipAt { hoverDay = i } }
                     .padding(.top, Layout.captionToChart)
-                ChartLegend(model: chart, faded: st.stale)
-                    .padding(.top, Layout.chartToLegend)
+                ChartLegend(model: chart, faded: st.stale && !chart.placeholder)
+                    .padding(.top, Layout.chartToLegend + (chart.days.isEmpty || st.plan?.isWeekly != true ? 0 : 5))
             }
         }
         .padding(.top, Layout.headlineToToday)
@@ -176,7 +180,7 @@ struct PopoverView: View {
                         if lc?.unpricedDetail != nil {
                             Text(LoggedCost.unpricedNote).font(.system(size: 11)).foregroundStyle(t.secondary)
                         }
-                        Text("\(Money.whole(Rounded.whole(lc?.today ?? 0))) today")
+                        Text("\(Self.withTokens(Money.whole(Rounded.whole(lc?.today ?? 0)), lc?.todayTokens)) today")
                             .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(t.primary)
                     }
                     Caret(direction: loggedExpanded ? .down : .right)
@@ -199,8 +203,8 @@ struct PopoverView: View {
             if loggedExpanded {
                 VStack(alignment: .leading, spacing: 8) {
                     if lc?.localEmpty != true {
-                        row("Today", Money.whole(Rounded.whole(lc?.today ?? 0)))
-                        row(lc?.last30Label ?? "Last 30 days", Money.whole(Rounded.whole(lc?.last30 ?? 0)))
+                        row("Today", Self.withTokens(Money.whole(Rounded.whole(lc?.today ?? 0)), lc?.todayTokens))
+                        row(lc?.last30Label ?? "Last 30 days", Self.withTokens(Money.whole(Rounded.whole(lc?.last30 ?? 0)), lc?.tokens))
                         ForEach(lc?.models ?? [], id: \.name) { m in
                             row(m.name, "\(Money.whole(Rounded.whole(m.dollars))) \u{2022} \(Int((m.share * 100).rounded()))%")
                         }
@@ -223,14 +227,18 @@ struct PopoverView: View {
         }
     }
 
+    /// "$27 \u{2022} 2.1M tokens"; the amount alone when the logs carry no tokens.
+    static func withTokens(_ amount: String, _ t: LocalReport.Tokens?) -> String {
+        guard let t, t.total > 0 else { return amount }
+        return "\(amount) \u{2022} \(Tokens.short(t.total)) tokens"
+    }
+
     // MARK: Details list: labels Regular, values Semibold.
 
     var details: some View {
         VStack(alignment: .leading, spacing: 8) {
-            row("Cap used", d.capUsed)
-            row("Workdays left", d.workdaysLeft)
-            row("Resets", d.resets)
-            row("Reading", d.reading)
+            ForEach(d.rows ?? [.init("Cap used", d.capUsed), .init("Workdays left", d.workdaysLeft),
+                               .init("Resets", d.resets), .init("Reading", d.reading)], id: \.label) { row($0.label, $0.value) }
         }
     }
 
@@ -255,7 +263,7 @@ struct PopoverView: View {
             if !(st.plan?.autoRepace ?? model.settings.autoRepace) {
                 Button("Re-pace") { model.repace() }
                     .disabled(!(st.plan?.isWorkday ?? false) || st.plan?.capUsedUp == true)
-                    .help("Spread what's left evenly over the remaining workdays, today included")
+                    .help("Spread what's left evenly over the remaining \(weekly ? "days" : "workdays"), today included")
             }
             Button("Details\u{2026}") {
                 DetailsFront.buttonPressed(model: model)
@@ -308,7 +316,8 @@ struct TodayBar: View {
                     Capsule().fill(t.pace(.farAhead)).frame(width: w, height: 4).offset(y: 2)
                 }
             }
-            .frame(width: w, height: 22, alignment: .topLeading)
+            // Used up: no now tick or time label, so no room kept for them.
+            .frame(width: w, height: p?.capUsedUp == true ? 8 : 22, alignment: .topLeading)
             .accessibilityElement()
             .accessibilityAddTraits(.isImage)
             .accessibilityLabel(spokenLabel)
@@ -319,7 +328,7 @@ struct TodayBar: View {
     /// where the pace mark sits.
     var spokenLabel: String {
         var parts = [status.display.todayLabel]
-        if let p = status.plan, let a = p.allowance, a > 0, !p.capUsedUp {
+        if let p = status.plan, let a = p.allowance, a > 0, !p.capUsedUp, !p.isWeekly {
             parts.append("\(Int((min(9.99, p.spentToday / a) * 100).rounded()))% used")
         }
         if let time = status.display.paceTimeLabel { parts.append("pace mark at \(time)") }

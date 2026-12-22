@@ -1,7 +1,7 @@
 import Foundation
 
 /// Eevn's own scan of Claude Code's transcripts (`~/.claude/projects/**/*.jsonl`), so the model and project
-/// breakdown no longer needs CodexBar installed. Month to date, this Mac only: Claude Code and Cowork.
+/// breakdown needs no other app. Month to date, this Mac only: Claude Code and Cowork.
 ///
 /// Claude Code writes one transcript line per content block, and every line of a message repeats the same
 /// usage, so a message is counted once, by its `message.id`, across all files (a resumed session can copy
@@ -16,6 +16,9 @@ extension LocalReport {
     public static func cycleStart(reading: Reading?, now: Date) -> Date {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        if let r = reading, r.isWeekly {
+            return WeekCycle.weekStart(resetsAt: r.cycleResetsAt, now: now)
+        }
         if let r = reading, r.cycleResetsAt > now, let s = utc.date(byAdding: .month, value: -1, to: r.cycleResetsAt) { return s }
         return utc.dateInterval(of: .month, for: now)!.start
     }
@@ -62,12 +65,11 @@ extension LocalReport {
     /// only the final row carries the full `output_tokens`. Only usage fields, the model, the id, the
     /// timestamp and the working folder are read, never message text.
     public static func scan(root: URL = transcriptsRoot, coworkRoots extra: [URL]? = nil, now: Date = Date(),
-                            timeZone: TimeZone, cycleStart: Date) -> LocalReport? {
+                            timeZone: TimeZone, cycleStart: Date, weekly: Bool = false) -> LocalReport? {
         let fm = FileManager.default
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let monthStart = cycleStart
-        let firstDate = ISO8601DateFormatter.dateOnly.string(from: cycleStart)
         let roots = [(root.resolvingSymlinksInPath(), false)] + (extra ?? coworkRoots()).map { ($0.resolvingSymlinksInPath(), true) }
 
         let day = DateFormatter()
@@ -75,6 +77,8 @@ extension LocalReport {
         day.timeZone = calendar.timeZone
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
+        // A month is the UTC one; a week starts at its own reset, on that local date.
+        let firstDate = weekly ? day.string(from: cycleStart) : ISO8601DateFormatter.dateOnly.string(from: cycleStart)
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let isoPlain = ISO8601DateFormatter()
@@ -159,6 +163,6 @@ extension LocalReport {
             return Day(date: date, dollars: models.reduce(0) { $0 + $1.dollars }, models: models)
         }
         return LocalReport(at: now, days: days, models: items(byModel), projects: items(byProject), tokens: tokens,
-                           unpricedModels: unpriced.isEmpty ? nil : unpriced.sorted(), sources: items(bySource))
+                           unpricedModels: unpriced.isEmpty ? nil : unpriced.sorted(), sources: items(bySource), since: cycleStart)
     }
 }

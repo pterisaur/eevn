@@ -1,16 +1,16 @@
 ---
 name: apply-days-off
 description: Find days off (OOO, PTO, vacation, company holidays) in the person's Google Calendar and apply them to Eevn, the Claude budget pacing app, after they confirm. Also changes Eevn settings. Use when the person says "apply my days off", "sync my PTO to Eevn", "add my vacation to Eevn", "mark my OOO days in Eevn", "update Eevn's days off", or asks to change an Eevn setting (work hours, alerts, keywords, public holidays calendar, auto re-pace).
-allowed-tools: Bash(eevn:*), Bash(~/.local/bin/eevn:*), Bash($HOME/.local/bin/eevn:*), Bash(command -v eevn), Bash(~/.local/bin/takti:*), Bash($HOME/.local/bin/takti:*)
+allowed-tools: Bash(eevn:*), Bash(~/.local/bin/eevn:*), Bash($HOME/.local/bin/eevn:*), Bash(command -v eevn)
 ---
 
 # Apply days off to Eevn
 
-Eevn spreads the monthly Claude budget over workdays. Days off are not workdays, so the budget for them moves to the other days. This skill reads the person's calendar, shows what it found, and writes only what they confirm.
+Eevn spreads a monthly Claude budget or a weekly Claude limit over days. Days off are skipped, so their share moves to the other days. This skill reads the person's calendar, shows what it found, and writes only what they confirm.
 
 ## 0. Find the command
 
-Run `command -v eevn`. If that prints nothing, use `~/.local/bin/eevn` if it exists, then the older name `~/.local/bin/takti`. Call the result `EEVN` below.
+Run `command -v eevn`. If that prints nothing, use `~/.local/bin/eevn` if it exists. Call the result `EEVN` below.
 
 If neither exists, stop and say: The eevn command isn't installed on this Mac. Open Eevn, choose Details, then Settings, and under General click Install next to "Command line and Claude Code". If Eevn itself isn't installed, ask whoever shared it for Eevn.zip. Do nothing else.
 

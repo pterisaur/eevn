@@ -2,10 +2,10 @@ import Foundation
 import TaktiCore
 
 /// Settings > General > "Command line and Claude Code": copies the `eevn` command that ships
-/// inside Eevn.app (Contents/Helpers/takti) to ~/.local/bin/eevn, links it into the first
+/// inside Eevn.app (Contents/Helpers/eevn) to ~/.local/bin/eevn, links it into the first
 /// folder on the default PATH that is writable without a password (Homebrew's, then
 /// /usr/local/bin), and puts the Claude Code plugin (pace line, /pace, apply-days-off skill)
-/// in ~/.local/share/takti for Claude Code to add. Done by the app, not by a script in the
+/// in ~/.local/share/eevn for Claude Code to add (PluginFolder moves the earlier one aside). Done by the app, not by a script in the
 /// download, so it needs no second "Open Anyway". Nothing outside those paths is touched.
 @MainActor
 enum CommandInstall {
@@ -14,18 +14,20 @@ enum CommandInstall {
     static var pluginSource: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/ClaudePlugin") }
     static var target: URL { home.appendingPathComponent(".local/bin/\(Brand.cliName)") }
     static var aliasTarget: URL { home.appendingPathComponent(".local/bin/\(Brand.aliasCLIName)") }
-    static var pluginTarget: URL { home.appendingPathComponent(".local/share/takti") }
+    static var plugin: PluginFolder { PluginFolder(home: home) }
+    static var pluginTarget: URL { plugin.target }
     static let pathFolders = ["/opt/homebrew/bin", "/usr/local/bin"]
 
     static var isInstalled: Bool { FileManager.default.isExecutableFile(atPath: target.path) }
 
     /// The commands to run in Claude Code after installing (shown in Settings and the guide).
-    static var claudeCommands: [String] {
-        ["/plugin marketplace add \(pluginTarget.path)", "/plugin install takti@takti"]
-    }
+    static var claudeCommands: [String] { plugin.commands }
+
+    private static let ready = " The Claude Code plugin is ready in ~/.local/share/\(Brand.cliName)."
+    private static func done(_ place: String, _ note: String) -> String { "Installed \(place).\(note)" }
 
     static func install() -> String {
-        if Env.all["TAKTI_SMOKE"] == "1" { return "Test run: nothing installed." }
+        if Env.all["TAKTI_SMOKE"] == "1" { return done("~/.local/bin/\(Brand.cliName)", ready) } // a test run writes nothing
         let fm = FileManager.default
         guard fm.isExecutableFile(atPath: helper.path) else { return "This copy of \(Brand.name) has no command line tool inside it." }
         do {
@@ -35,7 +37,7 @@ enum CommandInstall {
             }
             try fm.copyItem(at: helper, to: target)
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
-            // The older name (takti) becomes a link to this copy, so scripts and status lines
+            // The earlier name becomes a link to this copy, so scripts and status lines
             // written for it run the new command. It replaces the old copy this app installed.
             try? fm.removeItem(at: aliasTarget)
             try fm.createSymbolicLink(atPath: aliasTarget.path, withDestinationPath: Brand.cliName)
@@ -56,17 +58,18 @@ enum CommandInstall {
             }
             break
         }
-        var plugin = ""
+        var pluginNote = ""
         if fm.fileExists(atPath: pluginSource.path) {
             do {
                 if fm.fileExists(atPath: pluginTarget.path) { try fm.removeItem(at: pluginTarget) }
                 try fm.createDirectory(at: pluginTarget.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try fm.copyItem(at: pluginSource, to: pluginTarget)
-                plugin = " The Claude Code plugin is ready in ~/.local/share/takti."
+                pluginNote = ready
+                _ = try? plugin.retireFormer()
             } catch {
-                plugin = " The Claude Code plugin couldn\u{2019}t be copied: \(error.localizedDescription)"
+                pluginNote = " The Claude Code plugin couldn\u{2019}t be copied: \(error.localizedDescription)"
             }
         }
-        return "Installed \(where_).\(plugin)"
+        return done(where_, pluginNote)
     }
 }

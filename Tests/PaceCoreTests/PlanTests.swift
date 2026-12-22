@@ -17,6 +17,27 @@ final class PlanTests: XCTestCase {
                                 spendBeforeToday: before, spendNow: before + spent, baseline: baseline, autoRepace: auto))
     }
 
+    // MARK: Auto re-pace words follow the Today row
+
+    func testAutoStateMatchesTheTodayRow() {
+        let before = share * 12  // on plan, so today's allowance is the share ($54)
+        func check(_ spent: Double, _ frac: Double, _ want: PaceState, _ cells: (Int, Int), line: UInt = #line) {
+            let p = plan(before: before, spent: spent, frac: frac, auto: true)
+            let c = Plan.todayTenths(p)!
+            XCTAssertEqual(c.filled, cells.0, line: line)
+            XCTAssertEqual(c.pin, cells.1, line: line)
+            XCTAssertEqual(p.state, want, line: line)
+        }
+        check(9, 0, .ahead, (2, 0))       // spent before the workday starts: the mark is behind the fill
+        check(0, 0, .onPace, (0, 0))
+        check(27, 0.5, .onPace, (5, 5))   // within half a cell of the mark
+        check(30, 0.5, .ahead, (6, 5))
+        check(21, 0.5, .behind, (4, 5))
+        check(50, 1, .behind, (9, 10))    // end of the workday, a cell short
+        // An allowance that rounds to $0 has no cells to compare.
+        XCTAssertEqual(plan(before: 1249.8, spent: 0, frac: 0.5, auto: true).state, .onPace)
+    }
+
     // MARK: Plan share
 
     func testPlanShareIsCapOverTheMonthsWorkdays() {

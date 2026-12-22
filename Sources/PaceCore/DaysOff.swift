@@ -89,7 +89,7 @@ public struct DaysOff: Codable, Equatable, Sendable {
         half.remove(iso)
     }
 
-    /// Reads `{"days": ["YYYY-MM-DD", ...]}`, the shape of a no-work-days.json file.
+    /// Reads `{"days": ["YYYY-MM-DD", ...]}`, the shape of data/work-calendar/no-work-days.json.
     public static func importFile(_ url: URL) -> Set<String> {
         guard let data = try? Data(contentsOf: url),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

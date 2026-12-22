@@ -1,7 +1,7 @@
-"""Seed an Eevn home that matches one comp state. Not used by the app.
+"""Seed an Eevn home that matches one Figma comp state. Not used by the app.
 
 Usage: python3 scripts/comp-fixture.py HOME STATE
-States: behind, onpace, farahead, mostly, stale, capused, auto, firstrun, newmonth, tall.
+States: behind, onpace, farahead, mostly, stale, capused, auto, firstrun, newmonth, tall, nocap.
 "tall": behind's past days with $100.57 carried over, so today's allowance is 2.85x the share.
 Prints the TAKTI_NOW value to use with it.
 
@@ -27,7 +27,7 @@ HEIGHTS = {
 TOTALS = {"onpace": (12 * SHARE, 27), "behind": (599, 10), "farahead": (900, 111), "mostly": (12 * SHARE, 27),
           "stale": (12 * SHARE, 27), "capused": (1179, 111), "auto": (599, 10),
           "tall": (12 * SHARE - 1.85 * SHARE, 20)}
-NOW = {"stale": "2026-12-17T23:15:00Z", "newmonth": "2027-01-01T02:30:00Z", "firstrun": "2026-12-17T19:30:00Z"}
+NOW = {"stale": "2026-12-17T23:15:00Z", "newmonth": "2027-01-01T02:30:00Z", "firstrun": "2026-12-17T19:30:00Z", "nocap": "2026-12-17T19:30:00Z"}
 now_s = NOW.get(state, "2026-12-17T19:30:00Z")
 now = datetime.strptime(now_s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
@@ -45,7 +45,11 @@ if state == "auto":
     settings["autoRepace"] = True
 json.dump(settings, open(f"{home}/settings.json", "w"))
 
-if state == "firstrun":
+if state == "nocap":
+    json.dump({"fetch": {"lastAttemptAt": now_s, "lastError": "The account reported no monthly spend cap (no extra_usage block).",
+                         "diagnostics": "Sign-in: keychain, expires Dec 18, 9:14 AM; usage endpoint HTTP 200"}},
+              open(f"{home}/reading.json", "w"))
+if state in ("firstrun", "nocap"):
     print(now_s)
     sys.exit(0)
 

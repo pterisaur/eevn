@@ -5,6 +5,7 @@ cd "${0:A:h}/.."
 NAME=$(sed -n 's/.*static let name = "\(.*\)".*/\1/p' Sources/TaktiCore/Brand.swift)
 BID=$(sed -n 's/.*static let bundleID = "\(.*\)".*/\1/p' Sources/TaktiCore/Brand.swift)
 VER=$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/TaktiCore/Brand.swift)
+SCHEME=$(sed -n 's/.*static let urlScheme = "\(.*\)".*/\1/p' Sources/TaktiCore/Brand.swift)
 CLI=$(sed -n 's/.*static let cliName = "\(.*\)".*/\1/p' Sources/TaktiCore/Brand.swift)
 swift build -c release --arch arm64 2>&1 | tail -3
 BIN=$(swift build -c release --arch arm64 --show-bin-path)
@@ -22,6 +23,29 @@ ln -sf "$CLI" build/hiljaa
 ln -sf "$CLI" build/takti
 mkdir -p "$APP/Contents/Resources/Fonts"
 cp Fonts/*.ttf Fonts/*-OFL.txt "$APP/Contents/Resources/Fonts/"
+
+# The desktop widgets: a sandboxed extension that may read only the app's widget/ folder.
+DATA=$(sed -n 's/.*static let dataFolderName = "\(.*\)".*/\1/p' Sources/TaktiCore/Brand.swift)
+EXT="$APP/Contents/PlugIns/EevnWidget.appex"
+mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources"
+cp "$BIN/EevnWidget" "$EXT/Contents/MacOS/EevnWidget"
+cp -R "$APP/Contents/Resources/Fonts" "$EXT/Contents/Resources/Fonts"
+cat > "$EXT/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>$NAME</string>
+<key>CFBundleDisplayName</key><string>$NAME</string>
+<key>CFBundleIdentifier</key><string>$BID.widget</string>
+<key>CFBundleExecutable</key><string>EevnWidget</string>
+<key>CFBundlePackageType</key><string>XPC!</string>
+<key>CFBundleShortVersionString</key><string>$VER</string>
+<key>CFBundleVersion</key><string>$VER</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>ATSApplicationFontsPath</key><string>Fonts</string>
+<key>NSExtension</key><dict><key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string></dict>
+</dict></plist>
+EOF
 
 # App icon: the infinity mark from design/icon-infinity/draw.py (python3, text only). The
 # default palette on the light tile becomes AppIcon.icns (scripts/appicon.swift renders each
@@ -71,6 +95,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <key>CFBundleVersion</key><string>$VER</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$BID</string><key>CFBundleURLSchemes</key><array><string>$SCHEME</string></array></dict></array>
 $ICON_PLIST
 <key>NSCalendarsFullAccessUsageDescription</key><string>$NAME reads your calendars to find days off (events like OOO or PTO) and public holidays. It never changes your calendars.</string>
 <key>NSHumanReadableCopyright</key><string>Includes logic adapted from CodexBar (MIT). Bricolage Grotesque, SIL Open Font License.</string>
@@ -89,22 +114,33 @@ cat > "$ENT" <<EOF
 <key>com.apple.security.personal-information.calendars</key><true/>
 </dict></plist>
 EOF
+WENT="${ENT:h}/widget.entitlements"
+cat > "$WENT" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>com.apple.security.app-sandbox</key><true/>
+<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key><array><string>/Library/Application Support/$DATA/widget/</string></array>
+</dict></plist>
+EOF
 if [ "$TAKTI_ADHOC" != "1" ] && security find-identity -p codesigning | grep -q "\"$SIGN_ID\""; then
   LEAF=$(security find-certificate -c "$SIGN_ID" -Z | awk '/^SHA-1/{print tolower($3)}')
   # One requirement for both programs, so each satisfies the other's: the keychain then lets
   # the app read the feed addresses the CLI saved (and the reverse) without asking.
   REQ="=designated => (identifier \"$BID\" or identifier \"$BID.cli\") and certificate leaf = H\"$LEAF\""
   codesign --force --options runtime -s "$SIGN_ID" --identifier "$BID.cli" -r "$REQ" "$APP/Contents/Helpers/$CLI"
+  codesign --force --options runtime --entitlements "$WENT" -s "$SIGN_ID" "$EXT"
   codesign --force --options runtime --entitlements "$ENT" -s "$SIGN_ID" --identifier "$BID" -r "$REQ" "$APP"
   codesign --force --options runtime -s "$SIGN_ID" --identifier "$BID.cli" -r "$REQ" "build/$CLI"
   echo "Signed with $SIGN_ID"
 else
   codesign --force --options runtime --sign - --identifier "$BID.cli" "$APP/Contents/Helpers/$CLI"
+  codesign --force --options runtime --entitlements "$WENT" --sign - "$EXT"
   codesign --force --options runtime --entitlements "$ENT" --sign - --identifier "$BID" "$APP"
   codesign --force --options runtime --sign - --identifier "$BID.cli" "build/$CLI"
   echo "Signed ad-hoc"
 fi
 rm -rf "${ENT:h}"
-codesign --verify --strict --verbose=1 "$APP" 2>&1 | tail -1
+codesign --verify --deep --strict --verbose=1 "$APP" 2>&1 | tail -1
 codesign --verify --strict --verbose=1 "build/$CLI" 2>&1 | tail -1
 echo "Built $APP and build/$CLI"

@@ -253,7 +253,7 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(behind.resets, "Dec 31 at 5 PM")
         XCTAssertEqual(behind.capUsed, "$609 of $1,250 \u{2022} 49%")
 
-        let on = words(plan(before: 12 * Self.share, spent: 27)).display(stale: false, reading: reading(700), failedSince: false, baseline: nil)
+        let on = words(plan(before: 12 * Self.share, spent: 27)).display(stale: false, reading: reading(679), failedSince: false, baseline: nil)
         XCTAssertEqual(on.headline, "$27 left today")
         XCTAssertEqual(on.paceLines, ["of $54 \u{2022} on pace"])
         XCTAssertEqual(on.todayLabel, "Today $27 of $54")
@@ -279,16 +279,18 @@ final class ChatAndDisplayTests: XCTestCase {
         XCTAssertEqual(behind.headline, "$49 left today")
         XCTAssertEqual(behind.paceLines, ["of $59 \u{2022} $20 behind pace"])
         XCTAssertEqual(behind.noteLines, ["plan was $54"])
-        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{2022} auto re-paced at 5:00 PM yesterday")
+        XCTAssertEqual(behind.caption, "Workday 13 of 23 \u{2022} auto re-paced 5 PM yesterday")
         XCTAssertEqual(behind.todayLabel, "Today $10 of $59")
         let ahead = auto(685, 49)
         XCTAssertEqual(ahead.paceLines, ["of $51 \u{2022} $23 ahead of pace"])
         XCTAssertEqual(ahead.noteLines, ["plan was $54"])
+        // $5 of $9 is a cell past the mark ($5) but no dollars ahead: the words alone.
+        XCTAssertEqual(auto(1150, 5).paceLines, ["of $9 \u{2022} ahead of pace"])
         let over = auto(900, 111)
         XCTAssertEqual(over.headline, "$0 left today")
         XCTAssertEqual(over.paceLines, ["of $32 \u{2022} $79 over"])
         XCTAssertEqual(over.noteLines, ["$24 a day from tomorrow \u{2022} plan was $54"])
-        XCTAssertEqual(over.caption, "Workday 13 of 23 \u{2022} auto re-paced when today went over")
+        XCTAssertEqual(over.caption, "Workday 13 of 23 \u{2022} auto re-paced, today went over")
     }
 
     func reading(_ used: Double) -> Reading {
@@ -360,7 +362,7 @@ final class ChatAndDisplayTests: XCTestCase {
         let labels = m.days.indices.map(m.accessibilityLabel)
         XCTAssertEqual(labels.count, 23)
         XCTAssertTrue(labels.allSatisfy { $0.count > 10 })
-        XCTAssertEqual(labels[0], "Tue Dec 1 \u{2022} $57 (est.)")
+        XCTAssertEqual(labels[0], "Tue Dec 1 \u{2022} $57 (est.) \u{2022} 5% of cap")
         XCTAssertEqual(labels[12], "Thu Dec 17 \u{2022} $111 of $54 so far, today")
         XCTAssertEqual(labels[22], "Thu Dec 31 \u{2022} no budget left")
         // Each label starts with its own date, so VoiceOver reads which day it is.
@@ -462,15 +464,15 @@ final class EngineFlowTests: XCTestCase {
         engine.record(.success(Reading(takenAt: d("2026-12-17T19:28:00Z"), usedDollars: before + spent, limitDollars: 1250, source: "oauth")))
     }
 
-    func testAnOlderFallbackReadingNeverReplacesANewerOne() {
+    func testAnOlderReadingNeverReplacesANewerOne() {
         seed(before: 560, spent: 27)
-        let cached = Reading(takenAt: d("2026-12-16T22:00:00Z"), usedDollars: 500, limitDollars: 1250, source: "tokentracker")
+        let cached = Reading(takenAt: d("2026-12-16T22:00:00Z"), usedDollars: 500, limitDollars: 1250, source: "older")
         engine.record(.success(cached))
         XCTAssertEqual(engine.readingFile().reading?.usedDollars, 587)
         XCTAssertEqual(engine.readingFile().reading?.source, "oauth")
-        let newer = Reading(takenAt: d("2026-12-17T19:29:00Z"), usedDollars: 590, limitDollars: 1250, source: "tokentracker")
+        let newer = Reading(takenAt: d("2026-12-17T19:29:00Z"), usedDollars: 590, limitDollars: 1250, source: "older")
         engine.record(.success(newer))
-        XCTAssertEqual(engine.readingFile().reading?.source, "tokentracker")
+        XCTAssertEqual(engine.readingFile().reading?.source, "older")
     }
 
     func testRepaceAndUndoThroughTheEngine() throws {
@@ -571,7 +573,7 @@ final class EngineFlowTests: XCTestCase {
     }
 
     func testStaleNotice() {
-        engine.record(.success(Reading(takenAt: d("2026-12-17T20:12:00Z"), usedDollars: 700, limitDollars: 1250, source: "oauth")),
+        engine.record(.success(Reading(takenAt: d("2026-12-17T20:12:00Z"), usedDollars: 679, limitDollars: 1250, source: "oauth")),
                       now: d("2026-12-17T20:12:00Z"))
         let s = engine.status(now: d("2026-12-17T23:15:00Z"), write: false)
         XCTAssertTrue(s.stale)

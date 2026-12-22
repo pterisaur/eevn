@@ -7,37 +7,55 @@ public struct AlertText: Equatable, Sendable {
     public var title: String
     public var body: String
 
+    /// The same alert on a weekly limit, in percent.
+    static func name(_ weekly: Bool) -> String { weekly ? "Claude limit" : "Claude budget" }
+
+    private static func percent(_ n: Int, _ of: Int) -> Int { of > 0 ? Int((Double(n) / Double(of) * 100).rounded()) : 0 }
+
     public init(title: String, body: String) {
         self.title = title
         self.body = body
     }
 
     /// Today went over its allowance (auto re-pace on: it re-paced at that moment).
-    public static func over(spent: Int, allowance: Int, futureShare: Int) -> AlertText {
-        AlertText(title: "Claude budget: today went over",
-                  body: "\(Money.whole(spent)) of \(Money.whole(allowance)). Re-paced: \(Money.whole(futureShare)) a day from tomorrow.")
+    public static func over(spent: Int, allowance: Int, futureShare: Int, weekly: Bool = false, todayUsed: Int? = nil) -> AlertText {
+        let m = Amount(percent: weekly)
+        return AlertText(title: "\(name(weekly)): today went over",
+                  body: weekly ? "Today is \(todayUsed ?? percent(spent, allowance))% used. Re-paced: \(futureShare)% of your week a day from tomorrow."
+                      : "\(m.whole(spent)) of \(m.whole(allowance)). Re-paced: \(m.whole(futureShare)) a day from tomorrow.")
     }
 
     /// The daily allowance dropped below half the original plan (auto re-pace on).
-    public static func low(share: Int, originalShare: Int) -> AlertText {
-        AlertText(title: "Claude budget: daily allowance below half the plan",
-                  body: "\(Money.whole(share)) a day now; the plan was \(Money.whole(originalShare)).")
+    public static func low(share: Int, originalShare: Int, weekly: Bool = false) -> AlertText {
+        let m = Amount(percent: weekly)
+        return AlertText(title: "\(name(weekly)): daily allowance below half the plan",
+                  body: "\(m.whole(share))\(weekly ? " of your week" : "") a day now; the plan was \(m.whole(originalShare)).")
     }
 
     /// A share of today's allowance used (the first and second alerts).
-    public static func used(_ threshold: Double, spent: Int, left: Int, allowance: Int) -> AlertText {
-        if threshold >= 1 {
-            return AlertText(title: "Claude budget: today's allowance is used up",
-                             body: "Spent \(Money.whole(spent)) of \(Money.whole(allowance)). More today comes off the end of the month.")
+    public static func used(_ threshold: Double, spent: Int, left: Int, allowance: Int, weekly: Bool = false, todayUsed: Int? = nil) -> AlertText {
+        let m = Amount(percent: weekly)
+        if weekly {
+            let used = todayUsed ?? percent(spent, allowance)
+            if threshold >= 1 {
+                return AlertText(title: "\(name(weekly)): today's allowance is used up",
+                                 body: "Today is \(used)% used. More today comes off the end of the week.")
+            }
+            return AlertText(title: "\(name(weekly)): \(Int((threshold * 100).rounded()))% of today used",
+                             body: "\(max(0, 100 - used))% of today left, \(max(0, left))% of your week.")
         }
-        return AlertText(title: "Claude budget: \(Int((threshold * 100).rounded()))% of today used",
-                         body: "\(Money.whole(max(0, left))) left of \(Money.whole(allowance)) today.")
+        if threshold >= 1 {
+            return AlertText(title: "\(name(weekly)): today's allowance is used up",
+                             body: "Spent \(m.whole(spent)) of \(m.whole(allowance)). More today comes off the end of the month.")
+        }
+        return AlertText(title: "\(name(weekly)): \(Int((threshold * 100).rounded()))% of today used",
+                         body: "\(m.whole(max(0, left))) left of \(m.whole(allowance)) today.")
     }
 
     /// Ahead of pace by this many workdays.
-    public static func ahead(workdays: Double) -> AlertText {
-        AlertText(title: "Claude budget: \(Rounded.workdays(workdays)) workdays ahead of pace",
-                  body: "Ahead-of-pace alert. Re-pace to spread what's left over the remaining workdays.")
+    public static func ahead(workdays: Double, weekly: Bool = false) -> AlertText {
+        AlertText(title: "\(name(weekly)): \(Rounded.workdays(workdays)) \(weekly ? "days" : "workdays") ahead of pace",
+                  body: "Ahead-of-pace alert. Re-pace to spread what's left over the remaining \(weekly ? "days" : "workdays").")
     }
 }
 
@@ -62,6 +80,7 @@ public enum AlertTest {
         public var spent: Int, allowance: Int, share: Int, originalShare: Int, futureShare: Int
         public var workdaysAhead: Double
         public var thresholds: [Double]
+        public var weekly = false
 
         public static let fixture = Numbers(spent: 86, allowance: 131, share: 54, originalShare: 120,
                                             futureShare: 52, workdaysAhead: 2.5, thresholds: [0.8, 1.0])
@@ -78,6 +97,10 @@ public enum AlertTest {
         public init(plan p: PlanResult?, thresholds: [Double]) {
             var n = Numbers.fixture
             n.thresholds = thresholds.count >= 2 ? thresholds.sorted() : Numbers.fixture.thresholds
+            if p?.isWeekly == true {
+                n = Numbers(spent: 12, allowance: 14, share: 6, originalShare: 14, futureShare: 13, workdaysAhead: 1.5, thresholds: n.thresholds)
+                n.weekly = true
+            }
             if let p, let t = Rounded.today(p), t.allowance > 0 {
                 n.spent = t.spent
                 n.allowance = t.allowance
@@ -94,15 +117,15 @@ public enum AlertTest {
         var a: AlertText
         switch k {
         case .over:
-            a = .over(spent: max(n.spent, n.allowance + 1), allowance: n.allowance, futureShare: n.futureShare)
+            a = .over(spent: max(n.spent, n.allowance + 1), allowance: n.allowance, futureShare: n.futureShare, weekly: n.weekly)
         case .low:
-            a = .low(share: min(n.share, n.originalShare / 2 - 1), originalShare: n.originalShare)
+            a = .low(share: min(n.share, n.originalShare / 2 - 1), originalShare: n.originalShare, weekly: n.weekly)
         case .first, .second:
             let th = k == .first ? n.thresholds.first! : n.thresholds.last!
             let spent = max(n.spent, Rounded.whole(Double(n.allowance) * th))
-            a = .used(th, spent: spent, left: n.allowance - spent, allowance: n.allowance)
+            a = .used(th, spent: spent, left: n.allowance - spent, allowance: n.allowance, weekly: n.weekly)
         case .ahead:
-            a = .ahead(workdays: n.workdaysAhead)
+            a = .ahead(workdays: n.workdaysAhead, weekly: n.weekly)
         }
         a.title += " (test)"
         return a
@@ -113,7 +136,7 @@ public enum AlertTest {
     public static func skipReason(_ k: Kind, status st: Status, settings: Settings, fired: [Double]) -> String? {
         guard let p = st.plan, let t = st.today else { return "no reading yet" }
         if st.stale { return "the reading is stale" }
-        if !t.isWorkday { return "not a workday" }
+        if !t.isWorkday { return p.isWeekly ? "a day off" : "not a workday" }
         let used = (t.allowanceUsedPercent ?? 0) / 100
         func pct(_ d: Double) -> String { "\(Int((d * 100).rounded()))%" }
         switch k {
@@ -136,7 +159,7 @@ public enum AlertTest {
             if p.autoRepace { return "auto re-pace is on (it re-paces instead)" }
             guard let w = settings.driftAlertWorkdays else { return "turned off in Settings" }
             if fired.contains(Engine.driftKey) { return "already shown today" }
-            if p.workdaysDelta <= w { return "not that far ahead (\(Rounded.workdays(max(0, p.workdaysDelta))) of \(Rounded.workdays(w)) workdays)" }
+            if p.workdaysDelta <= w { return "not that far ahead (\(Rounded.workdays(max(0, p.workdaysDelta))) of \(Rounded.workdays(w)) \(p.isWeekly ? "days" : "workdays"))" }
         }
         return nil
     }

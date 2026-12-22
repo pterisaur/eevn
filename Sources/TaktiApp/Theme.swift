@@ -4,16 +4,6 @@ import TaktiCore
 import PaceCore
 import SwiftUI
 
-extension Color {
-    init(_ c: RGB) {
-        self.init(.sRGB, red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
-    }
-
-    init(hex: UInt32) {
-        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
-    }
-}
-
 /// Window and group backgrounds, as macOS System Settings draws them (Figma Background/Window
 /// and Background/Group). Light: the window is lighter than its grouped cards. Dark: the cards
 /// are lighter than the window. Every window uses these: Settings, This month and Changes.
@@ -76,68 +66,6 @@ struct Theme {
             return .init(color: Color(c), location: u)
         }
         return LinearGradient(stops: steps, startPoint: .leading, endPoint: .trailing)
-    }
-}
-
-/// Bricolage Grotesque (SIL OFL 1.1) for display text: the variable font from the
-/// google/fonts repository, bundled in Contents/Resources/Fonts with its license. The
-/// headline uses the SemiBold instance (wght 600, normal width, optical size = point size).
-/// The system font is the fallback when no file is found.
-enum DisplayFont {
-    nonisolated(unsafe) private static var descriptor: CTFontDescriptor?
-    nonisolated(unsafe) private static var registered = false
-
-    static let semibold: Double = 600
-
-    static func register() {
-        guard !registered else { return }
-        registered = true
-        var dirs: [URL] = []
-        if let r = Bundle.main.resourceURL { dirs.append(r.appendingPathComponent("Fonts")) }
-        if let dev = Env.all["TAKTI_FONTS"] { dirs.append(URL(fileURLWithPath: dev)) }
-        for dir in dirs {
-            guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
-            for f in files where ["ttf", "otf"].contains(f.pathExtension.lowercased()) {
-                CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
-                if let d = (CTFontManagerCreateFontDescriptorsFromURL(f as CFURL) as? [CTFontDescriptor])?.first {
-                    descriptor = d
-                }
-            }
-            if descriptor != nil { return }
-        }
-    }
-
-    /// The SemiBold instance at this size, as a CoreText font.
-    static func ctFont(size: CGFloat) -> CTFont? {
-        register()
-        guard let d = descriptor else { return nil }
-        let tag = { (s: String) -> Int in s.unicodeScalars.reduce(0) { ($0 << 8) | Int($1.value) } }
-        let variation: [Int: Double] = [tag("wght"): semibold, tag("wdth"): 100, tag("opsz"): Double(size)]
-        let attrs = [kCTFontVariationAttribute: variation] as CFDictionary
-        let base = CTFontCreateWithFontDescriptor(d, size, nil)
-        return CTFontCreateCopyWithAttributes(base, size, nil, CTFontDescriptorCreateWithAttributes(attrs))
-    }
-
-    static func font(size: CGFloat) -> Font {
-        if let f = ctFont(size: size) { return Font(f).monospacedDigit() }
-        return Font.system(size: size, weight: .semibold).monospacedDigit()
-    }
-
-    static var isBundled: Bool { register(); return descriptor != nil }
-}
-
-/// Thin diagonal lines (bottom left to top right) every 3.5 pt, for the carryover fill.
-struct DiagonalStripes: Shape {
-    var spacing: CGFloat = 3.5
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        var x = r.minX - r.height
-        while x < r.maxX {
-            p.move(to: CGPoint(x: x, y: r.maxY))
-            p.addLine(to: CGPoint(x: x + r.height, y: r.minY))
-            x += spacing
-        }
-        return p
     }
 }
 

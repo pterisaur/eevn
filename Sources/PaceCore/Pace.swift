@@ -41,6 +41,9 @@ public enum PlanMode: String, Codable, Sendable {
     case autoTurnedOn
 }
 
+/// What a plan's amounts are: dollars of a monthly cap, or percent of a weekly limit.
+public enum PlanUnit: String, Codable, Sendable { case dollars, percent }
+
 public struct PlanInputs: Sendable {
     public var cap: Double
     /// The cycle's workdays (YYYY-MM-DD).
@@ -55,6 +58,10 @@ public struct PlanInputs: Sendable {
     public var autoRepace: Bool
     /// Workdays that count as half of one (0.5 in every sum of workdays).
     public var halfDays: Set<String>
+    /// Each workday's share of a full one, when the cycle starts or ends inside a workday (weekly
+    /// limits). Nil: 1, or 0.5 for a half day.
+    public var weights: [String: Double]? = nil
+    public var unit: PlanUnit = .dollars
 
     public init(cap: Double, workdays: [String], today: String, dayFraction: Double,
                 spendBeforeToday: Double, spendNow: Double, baseline: Baseline? = nil, autoRepace: Bool = false,
@@ -70,8 +77,8 @@ public struct PlanInputs: Sendable {
         self.halfDays = halfDays
     }
 
-    /// 1 for a workday, 0.5 for a half day.
-    public func weight(_ d: String) -> Double { halfDays.contains(d) ? 0.5 : 1 }
+    /// 1 for a workday, 0.5 for a half day, less for a day the cycle only partly covers.
+    public func weight(_ d: String) -> Double { weights?[d] ?? (halfDays.contains(d) ? 0.5 : 1) }
 }
 
 /// Everything the popover, the chat line and the CLI show, from one rule set.
@@ -125,9 +132,24 @@ public struct PlanResult: Codable, Equatable, Sendable {
     public var autoRepace: Bool
     /// The cycle's half days (nil in a status written before half days existed).
     public var halfDays: [String]?
+    /// Each workday's share of a full one (weekly limits; nil on a monthly cap).
+    public var weights: [String: Double]? = nil
+    /// Nil means dollars (a status written before weekly limits existed).
+    public var unit: PlanUnit? = nil
+    /// Weekly: a full day's share of the whole week, before any early reset. Sets the chart scale.
+    public var weekShare: Double? = nil
+    /// Weekly: when the limit was reset before its time, with how it is said ("today at 10 AM").
+    public var earlyReset: String? = nil
+    /// Weekly: the last date the week touches.
+    public var cycleEnd: String? = nil
+    /// Weekly: today is the day the week began.
+    public var firstDay: Bool? = nil
 
-    /// 1 for a workday, 0.5 for a half day.
-    public func weight(_ d: String) -> Double { (halfDays ?? []).contains(d) ? 0.5 : 1 }
+    /// A weekly limit, paced in percent.
+    public var isWeekly: Bool { unit == .percent }
+
+    /// 1 for a workday, 0.5 for a half day, less for a day the cycle only partly covers.
+    public func weight(_ d: String) -> Double { weights?[d] ?? ((halfDays ?? []).contains(d) ? 0.5 : 1) }
 
     /// Today's weight: 1, 0.5 on a half day, 0 on a day off.
     public var todayWeight: Double { isWorkday ? weight(today) : 0 }
@@ -151,8 +173,21 @@ public enum Plan {
     public static let farAheadCapShare = 0.20
     /// Behind / on pace / ahead boundaries, in workdays.
     public static let onPaceWorkdays = 0.5
-    /// Auto mode: today-based states, as a share of today's allowance (Claude's call).
-    public static let autoOnPaceShare = 0.25
+    /// The Today row in tenths (0...10): cells filled by today's spend and where the pace mark
+    /// sits, from the displayed (rounded) amounts. The chat row, the terminal row and the auto
+    /// re-pace state all read it, so the pace words always match the picture: on pace means the
+    /// fill and the mark land on the same cell (both round to the same tenth of today's
+    /// allowance). The mark is the same one the panel and widget draw.
+    public static func todayTenths(_ r: PlanResult) -> (filled: Int, pin: Int)? {
+        guard let t = Rounded.today(r) else { return nil }
+        func round10(_ x: Double) -> Int { Int((x * 10).rounded(.toNearestOrEven)) }
+        let filled = t.allowance > 0 ? min(10, round10(Double(t.spent) / Double(t.allowance))) : 10
+        // Auto re-pace: the pace mark against today's allowance (they differ from the clock
+        // on the day auto re-pace was turned on). A manual plan keeps the clock, as before.
+        let a = r.allowance ?? 0
+        let markShare = r.autoRepace && a > 0 ? (r.paceMarkDollars ?? 0) / a : r.dayFraction
+        return (max(0, filled), round10(min(1, max(0, markShare))))
+    }
 
     public static func compute(_ i: PlanInputs) -> PlanResult {
         let days = i.workdays.sorted()
@@ -176,6 +211,8 @@ public enum Plan {
             futureBudgets: [], futureShare: original, capLeft: i.cap - i.spendNow, capUsedUp: capUsedUp,
             beforeFirstWorkday: past.isEmpty && !isWorkday && !future.isEmpty, dayFraction: frac,
             autoRepace: i.autoRepace, halfDays: days.filter { i.halfDays.contains($0) })
+        r.weights = i.weights
+        if i.unit == .percent { r.unit = .percent }
         let todayWeight = isWorkday ? i.weight(i.today) : 0
 
         if i.autoRepace { return auto(i, r) }
@@ -285,8 +322,13 @@ public enum Plan {
                 }
                 if r.dayFraction >= 1, r.mode == .autoTurnedOn { r.mode = .autoEndOfDay }
                 let diff = r.spentToday - (r.paceMarkDollars ?? 0)
-                let band = autoOnPaceShare * todayAllowance
-                r.state = diff < -band ? .behind : (diff > band ? .ahead : .onPace)
+                // The words follow the Today row: ahead when the fill runs past the pace mark,
+                // behind when it stops short of it, on pace when both land on the same tenth.
+                if let c = todayTenths(r), Rounded.today(r)?.allowance ?? 0 > 0 {
+                    r.state = c.filled > c.pin ? .ahead : (c.filled < c.pin ? .behind : .onPace)
+                } else {
+                    r.state = .onPace
+                }
                 r.overDollars = diff
             }
         } else {

@@ -45,7 +45,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastCalendarSync: Date?
     @Published private(set) var syncingCalendars = false
     /// Smoke runs and tests never touch the keychain: addresses stay in memory there.
-    lazy var feedStore = FeedStore(paths: engine.paths, secrets: smoke ? MemoryFeedSecrets() as FeedSecretStore : KeychainFeedSecrets())
+    lazy var feedStore = FeedStore(paths: engine.paths, secrets: smoke ? MemoryFeedSecrets() as FeedSecretStore : ToolFeedSecrets())
 
     let engine = Engine()
     private let fetcher = UsageFetcher()
@@ -75,7 +75,7 @@ final class AppModel: ObservableObject {
             applyOpenAtLogin()
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
             Task { await loadCalendars() }
-            Task { await syncFeedsForKeywords() }
+            Task { await moveKeychainItemsOnce(); await syncFeedsForKeywords() }
         }
 
         let dnc = DistributedNotificationCenter.default()
@@ -157,12 +157,14 @@ final class AppModel: ObservableObject {
         }
         refreshing = true
         defer { refreshing = false }
-        // A cached percentage is turned into dollars with the last known cap, else the setting.
+        // When the account gives spend but no limit, the last known cap is used, else the setting.
         let cap = status.reading?.limitDollars ?? engine.settingsStore.load().capFallbackDollars
         let result = await fetcher.fetch(capFallbackDollars: cap)
         engine.record(result, diagnostics: await fetcher.diagnostics)
         recompute()
-        Task { await scanLocalIfNeeded() }
+        // A new week, or a plan Eevn just learned about, needs its own scan now.
+        let rescan = engine.localScanWindow().weekly && engine.currentReport() == nil && Date().timeIntervalSince(lastLocalScan) > 300
+        Task { await scanLocalIfNeeded(force: rescan) }
         Task { await loadCalendars() }
         Task { await syncFeeds() }
     }
@@ -170,14 +172,14 @@ final class AppModel: ObservableObject {
     private var scanning = false
 
     /// The local Claude Code scan (logged cost, chart backfill): Eevn's own transcript scan,
-    /// CodexBar's CLI only when there are no transcripts; at most every 30 minutes.
+    /// at most every 30 minutes.
     func scanLocalIfNeeded(force: Bool = false) async {
         guard !scanning, force || Date().timeIntervalSince(lastLocalScan) > 1800 else { return }
         scanning = true
         defer { scanning = false }
         lastLocalScan = Date()
         let window = engine.localScanWindow()
-        if let rep = await Task.detached(operation: { LocalReport.run(timeZone: window.timeZone, cycleStart: window.cycleStart) }).value {
+        if let rep = await Task.detached(operation: { LocalReport.run(timeZone: window.timeZone, cycleStart: window.cycleStart, weekly: window.weekly) }).value {
             engine.saveLocalReport(rep)
             recompute()
         }
@@ -199,17 +201,19 @@ final class AppModel: ObservableObject {
         changes = engine.settingsStore.changes()
         feeds = engine.feeds()
         series = engine.series(now: now)
-        report = engine.localReport()
+        report = engine.currentReport(now: now)
         chart = st.plan.map { ChartModel.build(plan: $0, series: series) }
+            ?? st.display.firstRunDays.map { ChartModel.placeholder(days: $0, today: st.display.firstRunToday) }
         if let r = st.reading {
             let cal = engine.calendar(now: now)
             loggedCost = LoggedCost.build(report: report, today: cal.clock(now).date,
-                                          cycleStart: cal.cycleFirstDate(resetsAt: r.resetsAt), capUsed: r.usedDollars)
+                                          cycleStart: cal.cycleFirstDate(resetsAt: r.resetsAt), capUsed: r.plan == .weekly ? nil : r.usedDollars)
         } else {
             loggedCost = nil
         }
         renderMenu()
         guard !smoke else { return }
+        WidgetSync.update(self)
         checkAlerts(st)
     }
 
@@ -471,8 +475,22 @@ final class AppModel: ObservableObject {
         // like "no calendars" and delete every address.
         guard !smoke, let feeds = JSON.read([CalendarFeed].self, from: engine.paths.feeds) else { return }
         let keep = Set(feeds.map(\.id))
-        let store = KeychainFeedSecrets()
+        let store = ToolFeedSecrets()
         for id in store.ids() where !keep.contains(id) { store.remove(id) }
+    }
+
+    /// Once: moves calendar addresses from the items earlier builds saved (labeled "Takti
+    /// calendar address") to items saved through macOS's keychain tool, which later updates
+    /// read without asking. macOS may ask once per address. On Deny that calendar asks for its
+    /// address again, and Eevn never asks again (keychain-moved.json is written first). Only
+    /// with a calendar list that was read, so a missing feeds.json never deletes an address.
+    func moveKeychainItemsOnce() async {
+        guard !smoke, let feeds = JSON.read([CalendarFeed].self, from: engine.paths.feeds) else { return }
+        let paths = engine.paths
+        let ids = feeds.map(\.id)
+        _ = await Task.detached(priority: .userInitiated) {
+            KeychainMove.run(paths: paths, feedIDs: ids, from: LegacyFeedItems(), to: ToolFeedSecrets())
+        }.value
     }
 
     /// Fetches each calendar by URL every 6 hours (or now, when forced). Never in smoke runs.
@@ -636,25 +654,25 @@ final class AppModel: ObservableObject {
     private func notifyLow(_ st: Status) {
         guard let p = st.plan, lowAlertDay != p.today else { return }
         let day = p.today
-        post("low.\(day)", .low(share: Rounded.whole(p.share), originalShare: Rounded.whole(p.originalShare))) { [weak self] in
+        post("low.\(day)", .low(share: Rounded.whole(p.share), originalShare: Rounded.whole(p.originalShare), weekly: p.isWeekly)) { [weak self] in
             self?.lowAlertDay = day
         }
     }
 
     private func notifyOver(_ st: Status) {
         guard let p = st.plan, let t = Rounded.today(p) else { return }
-        post("over.\(p.today)", .over(spent: t.spent, allowance: t.allowance, futureShare: Rounded.whole(p.futureShare)),
+        post("over.\(p.today)", .over(spent: t.spent, allowance: t.allowance, futureShare: Rounded.whole(p.futureShare), weekly: p.isWeekly, todayUsed: st.todayUsedPercent),
              record: [1.0], date: st.today?.date)
     }
 
     private func notifyDrift(_ st: Status) {
         guard let p = st.plan else { return }
-        post("drift.\(p.today)", .ahead(workdays: p.workdaysDelta), record: [Engine.driftKey], date: st.today?.date)
+        post("drift.\(p.today)", .ahead(workdays: p.workdaysDelta, weekly: p.isWeekly), record: [Engine.driftKey], date: st.today?.date)
     }
 
     private func notify(_ threshold: Double, _ st: Status, record: [Double]) {
         guard let p = st.plan, let t = Rounded.today(p) else { return }
-        post("\(p.today).\(threshold)", .used(threshold, spent: t.spent, left: t.left, allowance: t.allowance),
+        post("\(p.today).\(threshold)", .used(threshold, spent: t.spent, left: t.left, allowance: t.allowance, weekly: p.isWeekly, todayUsed: st.todayUsedPercent),
              record: record, date: st.today?.date)
     }
 
@@ -690,7 +708,7 @@ final class AppModel: ObservableObject {
     /// login item; that stays in System Settings > General > Login Items until removed there.
     func carryOverFromHiljaa() {
         let paths = engine.paths
-        FormerFeeds.copy(paths: paths, from: KeychainFeedSecrets(service: KeychainFeedSecrets.formerService), to: KeychainFeedSecrets())
+        FormerFeeds.copy(paths: paths, from: KeychainFeedSecrets(service: KeychainFeedSecrets.formerService), to: ToolFeedSecrets())
         guard var m = JSON.read(RenameMarker.self, from: paths.migrated), m.loginItemCheckedAt == nil else { return }
         if JSON.read(LoginItemState.self, from: paths.loginItem)?.status == LoginItemState.enabled, settings.openAtLogin == nil {
             change("open at login carried over from \(Brand.formerName)") { $0.openAtLogin = true }

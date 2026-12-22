@@ -19,7 +19,7 @@ struct SettingsView: View {
         (tz.identifier.split(separator: "/").last.map(String.init) ?? tz.identifier).replacingOccurrences(of: "_", with: " ")
     }
 
-    @State private var installMessage: String?
+    @State private var installMessage: String? = Env.all["TAKTI_SMOKE"] == "1" && Env.all["TAKTI_SHOW_INSTALL"] == "1" ? CommandInstall.install() : nil
     @State private var changelogOpen = false
     @ObservedObject var route: SettingsRoute
 
@@ -94,23 +94,30 @@ struct SettingsView: View {
                         Button(CommandInstall.isInstalled ? "Reinstall" : "Install") { installMessage = CommandInstall.install() }
                     }
                     if let m = installMessage {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(m)
-                            Text("Then, in Claude Code, run:")
-                            ForEach(CommandInstall.claudeCommands, id: \.self) { Text($0).font(.system(size: 11, design: .monospaced)).textSelection(.enabled) }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(m).fixedSize(horizontal: false, vertical: true)
+                            Text("Then, in Claude Code, run these one at a time:")
+                            CommandBlock(commands: CommandInstall.claudeCommands)
                         }
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
                     }
                 }
                 group("Connection") {
                     VStack(spacing: 6) {
+                        if let plan = planRow { ConnectionRow("Plan", plan) }
                         ConnectionRow("Source", connection.source)
                             .help(Redact.addresses(model.status.diagnostics ?? ""))
                         ConnectionRow("Sign-in", connection.signIn)
                         ConnectionRow("Last request", connection.request)
                         if let e = model.status.lastError {
-                            Text(Redact.addresses(e)).font(.system(size: 11)).foregroundStyle(.red)
+                            // No cap is a plain fact about the account, not an error.
+                            let noCap = FirstRun.noCap(e)
+                            Text(noCap ? "\(Brand.name) needs a Claude account with a monthly spend cap or a weekly limit."
+                                : Redact.addresses(FirstRun.notice(lastError: e, attempted: true)))
+                                .font(.system(size: 11)).foregroundStyle(noCap ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
                                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -136,27 +143,28 @@ struct SettingsView: View {
                             model.change("week starts on \(Weekdays.name(d))") { $0.weekStart = d }
                         }
                     }
-                    SettingRow("Regular days off", "These days are never workdays. Holidays and days you add come on top.") {
-                        DayToggles(off: Set(s.regularDaysOff)) { days in
-                            model.change("regular days off set to \(Weekdays.list(days))") { $0.regularDaysOff = days }
+                    SettingRow("Regular days off", weekly ? "These days are skipped. Holidays and days you add come on top." : "These days are never workdays. Holidays and days you add come on top.") {
+                        DayToggles(off: Set(s.activeRegularDaysOff)) { days in
+                            model.change("regular days off set to \(Weekdays.list(days))") { $0.activeRegularDaysOff = days }
                         }
                     }
                 }
                 group("Pacing") {
-                    SettingRow("Auto re-pace", "Spreads what\u{2019}s left over the remaining workdays at the end of each day, or as soon as you go over today\u{2019}s budget. Hides the Re-pace button.") {
+                    SettingRow("Auto re-pace", weekly ? "Spreads what\u{2019}s left over the remaining days at the end of each day, or as soon as you go over today\u{2019}s allowance. Hides the Re-pace button." : "Spreads what\u{2019}s left over the remaining workdays at the end of each day, or as soon as you go over today\u{2019}s budget. Hides the Re-pace button.") {
                         Toggle("", isOn: Binding(get: { s.autoRepace }, set: { on in
                             model.setAutoRepace(on)
                         }))
                         .toggleStyle(CompSwitchStyle(name: "Auto re-pace"))
                     }
                 }
-                group("Cap") {
+                // The weekly limit is the account's own; there is no amount to set.
+                if !weekly { group("Cap") {
                     SettingRow("Monthly cap fallback", "Used only when the account reports spend but not its limit.") {
                         EntryField(text: Money.short(s.capFallbackDollars), width: 84, parse: { Double($0.filter { $0.isNumber || $0 == "." }) }) { setCap($0) }
                         unit("per month")
                         stepper(s.capFallbackDollars, 100...10000, 50) { setCap($0) }
                     }
-                }
+                } }
                 group("Alerts") {
                     if let n = model.notificationState, !n.allowsAlerts {
                         // Why alerts are silent, with the way to fix it.
@@ -174,7 +182,7 @@ struct SettingsView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                     }
-                    SettingRow("First alert", "A notification when today\u{2019}s spend reaches this share of today\u{2019}s allowance.") {
+                    SettingRow("First alert", "A notification when today\u{2019}s \(weekly ? "use" : "spend") reaches this share of today\u{2019}s allowance.") {
                         EntryField(text: "\(threshold(0))", width: 84, parse: { Double($0.filter(\.isNumber)) }) { setThreshold(0, "first alert", Int($0)) }
                         unit("% of today")
                         stepper(Double(threshold(0)), 50...95, 5) { setThreshold(0, "first alert", Int($0)) }
@@ -184,16 +192,16 @@ struct SettingsView: View {
                         unit("% of today")
                         stepper(Double(threshold(1)), 80...200, 10) { setThreshold(1, "second alert", Int($0)) }
                     }
-                    SettingRow("Ahead-of-pace alert", "Notify when total spend gets ahead of pace.") {
+                    SettingRow("Ahead-of-pace alert", "Notify when total \(weekly ? "use" : "spend") gets ahead of pace.") {
                         Toggle("", isOn: Binding(get: { s.driftAlertWorkdays != nil }, set: { on in
                             model.change(on ? "ahead-of-pace alert on" : "ahead-of-pace alert off") { $0.driftAlertWorkdays = on ? 1.0 : nil }
                         }))
                         .toggleStyle(CompSwitchStyle(name: "Ahead-of-pace alert"))
                     }
-                    SettingRow("Alert when ahead by", "Measured in workdays of spending. 1.0 means a full day ahead.") {
+                    SettingRow("Alert when ahead by", "Measured in \(weekly ? "days of use" : "workdays of spending"). 1.0 means a full day ahead.") {
                         let w = s.driftAlertWorkdays ?? 1.0
                         EntryField(text: String(format: "%.1f", w), width: 84, parse: { Double($0) }) { setDrift($0) }
-                        unit("workdays")
+                        unit(weekly ? "days" : "workdays")
                         stepper(w, 0.5...5, 0.5) { setDrift($0) }
                     }
                     .disabled(s.driftAlertWorkdays == nil)
@@ -260,7 +268,7 @@ struct SettingsView: View {
 
     func setDrift(_ v: Double) {
         let w = min(max((v * 10).rounded() / 10, 0.5), 5)
-        model.change("ahead-of-pace alert at \(String(format: "%.1f", w)) workdays") { $0.driftAlertWorkdays = w }
+        model.change("ahead-of-pace alert at \(String(format: "%.1f", w)) \(weekly ? "days" : "workdays")") { $0.driftAlertWorkdays = w }
     }
 
     func setCap(_ v: Double) {
@@ -282,6 +290,15 @@ struct SettingsView: View {
 
     // MARK: Connection
 
+    var weekly: Bool { s.onWeeklyPlan }
+
+    /// "Max 20x \u{2022} weekly limit": read from the account, never chosen here.
+    var planRow: String? {
+        guard let r = model.status.reading else { return nil }
+        let kind = r.plan == .weekly ? "weekly limit" : "monthly cap"
+        return r.planName.map { "\($0) \u{2022} \(kind)" } ?? kind.capitalizedFirst
+    }
+
     var connection: (source: String, signIn: String, request: String) {
         let d = model.status.diagnostics ?? ""
         func match(_ pattern: String) -> String? {
@@ -301,7 +318,7 @@ struct SettingsView: View {
             let label = Reading.sourceLabel(r.source).capitalizedFirst
             src = r.source == "oauth" ? "Account (Claude Code sign-in\(origin.map { ", \($0)" } ?? ""))" : label
         } else {
-            src = "No reading yet"
+            src = FirstRun.noCap(model.status.lastError) ? "No spend cap or weekly limit on this account" : "No reading yet"
         }
         let age = model.status.display.reading
         let request = [http ?? (d.contains("unreachable") ? "Unreachable" : nil), age == "Never" ? nil : age]
@@ -311,6 +328,35 @@ struct SettingsView: View {
 }
 
 /// A setting: label and one-line description on the left, controls on the right.
+/// Commands to run elsewhere: one per line, each with its own Copy button (Claude Code runs
+/// one slash command at a time).
+struct CommandBlock: View {
+    let commands: [String]
+    @State private var copied: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(commands, id: \.self) { c in
+                if c != commands.first { Divider() }
+                HStack(spacing: 8) {
+                    Text(c).font(.system(size: 11, design: .monospaced)).foregroundStyle(.primary)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button(copied == c ? "Copied" : "Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(c, forType: .string)
+                        copied = c
+                    }
+                    .controlSize(.small)
+                    .accessibilityLabel("Copy \(c)")
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
+    }
+}
+
 struct SettingRow<Trailing: View>: View {
     let title: String
     let detail: String

@@ -36,17 +36,24 @@ public enum SecurityTool {
 
     private final class Box: @unchecked Sendable { var data = Data() }
 
-    static func run(_ args: [String], timeout: TimeInterval) -> Result {
+    /// `input` goes to the tool's standard input (for `security -i`, so a value being saved is
+    /// never on a command line); without it the tool reads nothing.
+    static func run(_ args: [String], input: Data? = nil, timeout: TimeInterval) -> Result {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
-        p.standardInput = FileHandle.nullDevice
+        let inPipe = Pipe()
+        p.standardInput = input == nil ? FileHandle.nullDevice : inPipe
         p.standardError = FileHandle.nullDevice
         let out = Pipe()
         p.standardOutput = out
         let exited = DispatchSemaphore(value: 0)
         p.terminationHandler = { _ in exited.signal() }
         do { try p.run() } catch { return .failed }
+        if let input {
+            inPipe.fileHandleForWriting.write(input)
+            try? inPipe.fileHandleForWriting.close()
+        }
         let box = Box()
         let drained = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {

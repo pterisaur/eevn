@@ -1,7 +1,7 @@
 {
-  "name": "takti",
-  "version": "0.1.0",
-  "description": "Workday pacing for the Claude Enterprise monthly cap: a pace line at session start and on each prompt, plus /pace. Reads the Eevn menu bar app's numbers through the takti CLI.",
+  "name": "eevn",
+  "version": "0.2.0",
+  "description": "Daily pacing for a Claude Enterprise monthly cap or a Claude weekly limit: a pace line at session start and on each prompt, plus /pace. Reads the Eevn menu bar app's numbers through the eevn command.",
   "author": {
     "name": "pterisaur"
   }

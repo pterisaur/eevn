@@ -142,7 +142,8 @@ final class HalfDayTests: XCTestCase {
         XCTAssertEqual(p.allowance!, 31.8182, accuracy: 1e-4)
         XCTAssertEqual(p.paceMarkDollars!, 15.9091, accuracy: 1e-4)
         XCTAssertEqual(p.mode, .autoEndOfDay)
-        XCTAssertEqual(p.state, .onPace)
+        // $20 of $32 fills 6 cells with the pace mark at 5: ahead, as the row shows.
+        XCTAssertEqual(p.state, .ahead)
         XCTAssertEqual(p.futureBudgets, Array(repeating: p.share, count: 5))
     }
 

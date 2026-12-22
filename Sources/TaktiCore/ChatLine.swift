@@ -1,7 +1,7 @@
 import Foundation
 import PaceCore
 
-/// The chat and status lines in "Cool to warm B+ vibrant" (the approved chat line comp): one row,
+/// The chat and status lines in "Cool to warm B+ vibrant" (Figma, Pace in Claude): one row,
 /// "<dot> Claude budget:  Today  <cells>|<cells>  $X of $Y  \u{2022}  <pace>", or Month
 /// once today is past its allowance. "|" marks where pace says spending should be by now.
 /// Elements are two spaces apart; in chat those are no-break spaces, because Markdown folds
@@ -62,6 +62,19 @@ public enum ChatLine {
         ratio >= 1.5 ? scheme.squares.over : scheme.squares.under
     }
 
+    /// What the line is about: a monthly budget, or a weekly limit.
+    static func name(_ p: PlanResult) -> String { p.isWeekly ? "Claude limit" : "Claude budget" }
+    static let names = ["Claude budget", "Claude limit"]
+
+    /// Each past day's spend for the row's cells. On a week, a day cut short counts as a full one.
+    public static func pastSpends(plan p: PlanResult, series: [DayPoint]) -> [Double] {
+        let days = Set(p.pastWorkdays)
+        return series.filter { days.contains($0.date) && $0.beforeReset != true }.map { d in
+            let w = p.weight(d.date)
+            return p.isWeekly && w > 0 ? d.dollars / w : d.dollars
+        }
+    }
+
     /// The month view shows once today's spend passes today's allowance.
     public static func monthView(_ p: PlanResult) -> Bool { p.overToday && !p.capUsedUp }
 
@@ -69,26 +82,38 @@ public enum ChatLine {
                              scheme: PaletteScheme = Palette.scheme(nil))
         -> (text: String, row: String?) {
         let d = dot(p.state, scheme: scheme)
-        let cap = Money.whole(Rounded.whole(p.cap))
+        let amt = Amount(p)
+        let cap = amt.whole(p.cap)
+        let name = name(p)
+        let resets = Fmt.reset(words.resetsAt, tz: words.calendar.timeZone)
         var text: String
         var row: String?
-        if p.capUsedUp {
+        if words.weekOver {
+            text = "\(dot(.onPace, scheme: scheme)) \(name): week reset \(resets)\(sep)waiting for a new reading"
+        } else if p.isWeekly, p.capUsedUp {
+            text = "\(dot(.farAhead, scheme: scheme)) \(name): weekly limit used up\(sep)resets \(resets)"
+        } else if p.isWeekly, p.firstDay == true {
+            text = "\(dot(p.state, scheme: scheme)) \(name): new week\(sep)\(amt.whole(p.spendNow)) used\(sep)resets \(resets)"
+        } else if p.capUsedUp {
             let over = Rounded.whole(p.spendNow) - Rounded.whole(p.cap)
-            text = "\(dot(.farAhead, scheme: scheme)) Claude budget: monthly cap used up, \(Money.whole(over)) over\(sep)resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
+            text = "\(dot(.farAhead, scheme: scheme)) \(name): monthly cap used up, \(Money.whole(over)) over\(sep)resets \(resets)"
         } else if p.beforeFirstWorkday, let next = words.nextWorkday {
-            text = "\(dot(.onPace, scheme: scheme)) Claude budget: new month\(sep)\(Money.whole(Rounded.whole(p.spendNow))) of \(cap)\(sep)next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.share))))"
+            text = "\(dot(.onPace, scheme: scheme)) \(name): new \(words.cycleWord)\(sep)\(amt.whole(p.spendNow)) of \(cap)\(sep)next \(words.dayWord) \(Fmt.day(next)) (\(p.isWeekly ? Words.ofWeek(p.share) : amt.whole(p.share)))"
         } else if let t = Rounded.today(p) {
             if monthView(p) {
                 row = monthRow(p, pastSpends: pastSpends, scheme: scheme)
-                text = fitted(dot(p.state, month: true, scheme: scheme), Rounded.whole(p.spendNow), Rounded.whole(p.cap), words.shortPaceWords, row: row!)
+                let d = dot(p.state, month: true, scheme: scheme)
+                text = p.isWeekly ? "\(d) \(name): \(amt.whole(p.spendNow)) of the week used\(sep)\(words.shortPaceWords)"
+                    : fitted(d, Rounded.whole(p.spendNow), Rounded.whole(p.cap), words.shortPaceWords, row: row!)
             } else {
                 row = todayRow(p, t, scheme: scheme)
-                text = fitted(d, t.spent, t.allowance, words.shortPaceWords, row: row!)
+                text = p.isWeekly ? "\(d) \(name): \(words.todayUsedPercent)% of today used\(sep)\(words.shortPaceWords)"
+                    : fitted(d, t.spent, t.allowance, words.shortPaceWords, row: row!)
             }
         } else if let next = words.nextWorkday {
-            text = "\(d) Claude budget: day off\(sep)\(Money.whole(Rounded.whole(p.spendNow))) of \(cap) this month\(sep)next workday \(Fmt.day(next)) (\(Money.whole(Rounded.whole(p.futureBudgets.first ?? p.share))))\(sep)\(words.shortPaceWords)"
+            text = "\(d) \(name): day off\(sep)\(amt.whole(p.spendNow)) \(p.isWeekly ? "of the week used" : "of \(cap) this month")\(sep)next \(words.dayWord) \(Fmt.day(next)) (\(p.isWeekly ? Words.ofWeek(p.futureBudgets.first ?? p.share) : amt.whole(p.futureBudgets.first ?? p.share)))\(sep)\(words.shortPaceWords)"
         } else {
-            text = "\(d) Claude budget: \(Money.whole(Rounded.whole(p.spendNow))) of \(cap)\(sep)month done, resets \(Fmt.reset(words.resetsAt, tz: words.calendar.timeZone))"
+            text = "\(d) \(name): \(amt.whole(p.spendNow)) of \(cap)\(sep)\(words.cycleWord) done, resets \(resets)"
         }
         if stale { text += "\(sep)reading \(Fmt.age(Double(ageMinutes) * 60).replacingOccurrences(of: " ago", with: "")) old" }
         return (text, row)
@@ -97,10 +122,10 @@ public enum ChatLine {
     /// Python's round(): half to even.
     static func pyRound(_ x: Double) -> Int { Int(x.rounded(.toNearestOrEven)) }
 
-    /// Cells filled for spend so far (0...10) and where the pin goes.
+    /// Cells filled for spend so far (0...10) and where the pin goes: `Plan.todayTenths`, the
+    /// same numbers the auto pace words come from.
     static func todayCells(_ p: PlanResult, _ t: Rounded.Today) -> (filled: Int, pin: Int) {
-        let n = t.allowance > 0 ? min(10, pyRound(Double(t.spent) / Double(t.allowance) * 10)) : 10
-        return (max(0, n), pyRound(p.dayFraction * 10))
+        Plan.todayTenths(p) ?? (10, 10)
     }
 
     public static func todayRow(_ p: PlanResult, _ t: Rounded.Today, scheme: PaletteScheme = Palette.scheme(nil)) -> String {
@@ -113,10 +138,10 @@ public enum ChatLine {
     public static func monthRow(_ p: PlanResult, pastSpends: [Double], scheme: PaletteScheme = Palette.scheme(nil)) -> String {
         let share = p.share > 0 ? p.share : 1
         let used = p.futureBudgets.filter { $0 <= 0.005 }.count
-        let b = monthBuckets(done: pastSpends + [p.spentToday],
+        let b = monthBuckets(done: pastSpends + [p.isWeekly && p.todayWeight > 0 ? p.spentToday / p.todayWeight : p.spentToday],
                              future: Array(repeating: false, count: p.futureWorkdays.count - used) + Array(repeating: true, count: used))
         let cells = b.done.map { monthCell(ratio: $0 / share, scheme: scheme) } + [pin] + b.future.map { $0 ? usedUp : white }
-        return "Month" + gap + cells.joined()
+        return (p.isWeekly ? "Week" : "Month") + gap + cells.joined()
     }
 
     /// The month row has at most this many cells (the Today row has 10).
@@ -190,11 +215,19 @@ public enum ChatLine {
     /// keeps its words.
     public static func oneLine(text: String, row: String?) -> String {
         var line = text
-        if let row, let r = text.range(of: " Claude budget: ") {
-            line = "\(text[..<r.lowerBound]) Claude budget:\(gap)\(row)\(gap)\(text[r.upperBound...])"
+        if let row, let (name, r) = anchor(text) {
+            line = "\(text[..<r.lowerBound]) \(lead(name))\(gap)\(row)\(gap)\(text[r.upperBound...])"
         }
         return line.replacingOccurrences(of: gap, with: chatGap)
     }
+
+    /// Where the line's name is, so the row can go right after it.
+    static func anchor(_ text: String) -> (name: String, range: Range<String.Index>)? {
+        for n in names { if let r = text.range(of: " \(n): ") { return (n, r) } }
+        return nil
+    }
+    /// Before a row the weekly name has no colon, as in its design.
+    static func lead(_ name: String) -> String { name == names[0] ? name + ":" : name }
 
     // MARK: Terminal status line
 
@@ -208,7 +241,9 @@ public enum ChatLine {
 
     static func statusLineBody(text: String, plan p: PlanResult, pastSpends: [Double], dark: Bool,
                                scheme: PaletteScheme) -> String {
-        guard let r = text.range(of: " Claude budget: ") else { return text }
+        guard let (name, r) = anchor(text) else { return text }
+        // A week's first day says when it resets, with no row.
+        if p.isWeekly, p.firstDay == true { return text }
         let lead = String(text[..<r.lowerBound])
         let rest = String(text[r.upperBound...])
         guard let t = Rounded.today(p), !p.capUsedUp else { return text }
@@ -216,7 +251,7 @@ public enum ChatLine {
         var out = ""
         if monthView(p) {
             let scale = Heights.scale(originalShare: p.originalShare, pastSpends: pastSpends)
-            out += "\u{1B}[0mMonth\(gap)"
+            out += "\u{1B}[0m\(p.isWeekly ? "Week" : "Month")\(gap)"
             // Today's cell uses the displayed (rounded) dollars against the displayed share, as the Today row does.
             let todayShown = t.share > 0 ? Double(t.spent) / Double(t.share) * p.share : p.spentToday
             let used = p.futureBudgets.filter { $0 <= 0.005 }.count
@@ -238,6 +273,6 @@ public enum ChatLine {
             // At or past the end of the workday the mark sits after the last cell.
             if c.pin >= 10 { out += "\u{1B}[0;1m\(pin)" }
         }
-        return "\(lead) Claude budget:\(gap)\(out)\u{1B}[0m\(gap)\(rest)"
+        return "\(lead) \(Self.lead(name))\(gap)\(out)\u{1B}[0m\(gap)\(rest)"
     }
 }

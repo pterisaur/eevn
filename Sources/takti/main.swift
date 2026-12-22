@@ -3,7 +3,7 @@ import TaktiCore
 import PaceCore
 
 let usage = """
-\(Brand.cliName) \(Brand.version): workday pacing for the Claude Enterprise monthly cap.
+\(Brand.cliName) \(Brand.version): paces a Claude Enterprise monthly cap or a Claude weekly limit.
 
 Usage:
   \(Brand.cliName) status [--json]          Today's allowance, what's left, and pace
@@ -43,7 +43,7 @@ Usage:
                                     percent of today's allowance; see `settings keys`.)
 
 Options:
-  --source NAME   Who is making the change, for the log (default: $TAKTI_SOURCE or "cli")
+  --source NAME   Who is making the change, for the log (default: $EEVN_SOURCE or "cli")
 """
 
 if URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent == Brand.formerCLIName {
@@ -51,7 +51,7 @@ if URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent == Brand.for
 }
 
 var args = Array(CommandLine.arguments.dropFirst())
-var source = Env.all["TAKTI_SOURCE"] ?? "cli"
+var source = Env.all["EEVN_SOURCE"] ?? Env.all["TAKTI_SOURCE"] ?? "cli"
 if let i = args.firstIndex(of: "--source"), i + 1 < args.count {
     source = args[i + 1]
     args.removeSubrange(i...(i + 1))
@@ -106,16 +106,18 @@ func printStatus(_ s: Status) {
     print(([d.headline] + d.paceLines + d.noteLines).joined(separator: " \u{2022} "))
     if !d.todayLabel.isEmpty { print(d.todayLabel) }
     print(d.caption)
-    print("Cap used \(d.capUsed) \u{2022} Workdays left \(d.workdaysLeft) \u{2022} Resets \(d.resets)")
+    print((d.rows ?? []).filter { $0.label != "Reading" }.map { "\($0.label) \($0.value)" }.joined(separator: " \u{2022} "))
     print("Reading \(d.reading) from \(Reading.sourceLabel(r.source))\(s.stale ? " (stale)" : "")")
     if let n = d.notice { print(n) }
-    if let l = s.logged { print(l.line) }
-    if let t = s.today, t.spentBasis != .history { print("Note: today's spend is estimated (\(t.spentBasis.rawValue)) until a full day of history exists.") }
+    if let l = s.loggedLine { print(l) }
+    if s.plan?.isWeekly == true {
+        if s.today?.spentBasis == .spreadOverWorkHours { print("Note: no reading near midnight, so today's use is spread from the readings around it.") }
+    } else if let t = s.today, t.spentBasis != .history { print("Note: today's spend is estimated (\(t.spentBasis.rawValue)) until a full day of history exists.") }
     if let n = r.note { print("Note: \(n)") }
     if let e = s.lastError { print("Last error: \(e)") }
 }
 
-/// The chat line and its one row. Chat lines say "Claude budget", never the app name.
+/// The chat line and its one row. Chat lines say "Claude budget" or "Claude limit", never the app name.
 func chatLine(_ s: Status) -> String {
     guard !short else { return s.line }
     return ChatLine.oneLine(text: s.line, row: s.row)
@@ -123,8 +125,7 @@ func chatLine(_ s: Status) -> String {
 
 func pastSpends(_ s: Status) -> [Double] {
     guard let p = s.plan else { return [] }
-    let days = Set(p.pastWorkdays)
-    return engine.series().filter { days.contains($0.date) }.map(\.dollars)
+    return ChatLine.pastSpends(plan: p, series: engine.series())
 }
 
 func change(_ desc: String, _ body: (inout Settings) throws -> Void) {
@@ -162,7 +163,7 @@ case "repace":
         do {
             let b = try engine.undoRepace(source: source)
             Signals.post(Signals.settingsChanged)
-            print("OK: plan restored\(b.map { " to the re-pace of \($0.date)" } ?? " to the month's even share") (logged as \(source))")
+            print("OK: plan restored\(b.map { " to the re-pace of \($0.date)" } ?? " to the \(engine.readingFile().reading?.isWeekly == true ? "week" : "month")'s even share") (logged as \(source))")
         } catch { fail("Failed: \(error)") }
         break
     }

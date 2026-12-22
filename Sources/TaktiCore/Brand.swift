@@ -8,11 +8,15 @@ public enum Brand {
     /// data folder or the keychain names would reset keychain "Always Allow" and calendar access.
     public static let bundleID = "com.pterisaur.takti"
     public static let dataFolderName = "Takti"
+    /// Clicking a widget opens eevn://month: the This month window.
+    public static let urlScheme = "eevn"
+    public static let monthURL = URL(string: "eevn://month")!
+    public static let widgetKind = "EevnToday"
     public static let cliName = "eevn"
     /// The command's name before Eevn, installed as a link to `eevn` so scripts and the
     /// Claude Code status line written for it keep working.
     public static let aliasCLIName = "takti"
-    public static let version = "0.3.1"
+    public static let version = "0.5.2"
 
     /// The name before Takti (2026-12-15). Read once, to carry data, feeds and the login
     /// item over; the `hiljaa` command still works as another name for `takti`.

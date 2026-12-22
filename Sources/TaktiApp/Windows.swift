@@ -29,6 +29,8 @@ enum WindowChrome {
 
     /// The title bar's height in the content (full-size content view): 28 pt on macOS 14 to 26.
     static let titleBar: CGFloat = 28
+    /// From the title bar to the first line of the This month and This week windows.
+    static let contentTop: CGFloat = 32
 }
 
 /// Opens the Settings window (980 by 610 pt, sidebar General, Pacing, Days off, Appearance)

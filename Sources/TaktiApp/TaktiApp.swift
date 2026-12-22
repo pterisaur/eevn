@@ -29,6 +29,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    /// eevn://month, sent by a click on a widget: the This month window. macOS starts Eevn first
+    /// when it isn't running, and then the link can arrive before the app has finished launching.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.scheme == Brand.urlScheme && $0.host == Brand.monthURL.host }) else { return }
+        DetailsFront.note("opened from a widget link")
+        DetailsFront.closePanel?()
+        DispatchQueue.main.async { DetailsFront.show(model: self.model) }
+    }
+
     /// Opening Eevn again (from Applications, Spotlight or a second launch) shows the Details
     /// window, or Settings with a note when the menu bar icon can't be seen.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -216,6 +225,10 @@ enum MenuBarImage {
     }
 
     static func accessibility(_ st: Status) -> String {
+        if st.plan?.isWeekly == true {
+            if st.plan?.capUsedUp == true { return "Claude limit: weekly limit used up" }
+            return "Claude limit: " + ([st.display.headline] + st.display.paceLines.prefix(1)).joined(separator: ", ")
+        }
         if st.plan?.capUsedUp == true { return "Claude budget: monthly cap used up" }
         guard st.reading != nil else { return "Claude budget: no reading yet" }
         return "Claude budget: \(st.menuText) \(st.today?.isWorkday == true ? "left today" : ""), \(st.display.paceLines.first ?? "")"

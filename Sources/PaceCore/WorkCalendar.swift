@@ -17,7 +17,7 @@ public struct WorkHours: Codable, Equatable, Sendable {
 
 /// Which calendar days count as workdays, and how far through one a moment is.
 ///
-/// Ported from an earlier script (extract.mjs) (monthWorkDays, denverClock,
+/// Ported from `scripts/tokentracker/extract.mjs` (monthWorkDays, denverClock,
 /// monthlyExpectedPercent): a workday is a weekday that is not in `daysOff`, and
 /// its share fills linearly between `hours.start` and `hours.end` local time.
 public struct WorkCalendar: Sendable {

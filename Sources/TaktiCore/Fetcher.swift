@@ -1,7 +1,6 @@
 import Foundation
 
-/// Gets a cap reading: the account's own numbers first, then TokenTracker's cache, then
-/// CodexBar's snapshot.
+/// Gets a cap reading: the account's own numbers, with Claude Code's sign-in. The only source.
 /// Keeps the sign-in in memory so the keychain is read once per token, not every 5 minutes.
 public actor UsageFetcher {
     private var credentials: ClaudeCredentials?
@@ -11,7 +10,6 @@ public actor UsageFetcher {
     public init() {}
 
     public func fetch(capFallbackDollars: Double) async -> Result<Reading, Error> {
-        var problems: [String] = []
         var diag: [String] = []
         do {
             let creds = try currentCredentials()
@@ -21,8 +19,10 @@ public actor UsageFetcher {
                 throw FetchError("The Claude Code sign-in has expired. Use Claude Code once to refresh it.")
             }
             do {
-                let r = try await OAuthUsage.fetch(token: creds.accessToken, capFallbackDollars: capFallbackDollars)
+                var r = try await OAuthUsage.fetch(token: creds.accessToken, capFallbackDollars: capFallbackDollars, subscription: creds.subscription)
+                r.planName = creds.planName
                 diag.append("usage endpoint HTTP 200")
+                diag.append(r.isWeekly ? "plan: weekly limit" : "plan: monthly cap")
                 diagnostics = diag.joined(separator: "; ")
                 return .success(r)
             } catch {
@@ -37,31 +37,9 @@ public actor UsageFetcher {
                 throw error
             }
         } catch {
-            problems.append(String(describing: error))
-        }
-        do {
-            var r = try TokenTrackerCache.read(capDollars: capFallbackDollars)
-            r.note = "Account reading failed, using the \(TokenTrackerCache.label): \(problems.joined(separator: " "))"
-            diag.append("used the \(TokenTrackerCache.label)")
             diagnostics = diag.joined(separator: "; ")
-            return .success(r)
-        } catch {
-            problems.append(String(describing: error))
-            diag.append("\(TokenTrackerCache.label) not usable")
+            return .failure(FetchError(String(describing: error)))
         }
-        do {
-            var r = try CodexBarSnapshot.read(capDollars: capFallbackDollars)
-            r.source = "snapshot"
-            r.note = "Account reading failed, using CodexBar's snapshot: \(problems.joined(separator: " "))"
-            diag.append("used CodexBar's snapshot")
-            diagnostics = diag.joined(separator: "; ")
-            return .success(r)
-        } catch {
-            problems.append(String(describing: error))
-            diag.append("CodexBar snapshot failed")
-        }
-        diagnostics = diag.joined(separator: "; ")
-        return .failure(FetchError(problems.joined(separator: " Fallback: ")))
     }
 
     /// The items as last seen (names and dates), and what reading them gave: a sign-in

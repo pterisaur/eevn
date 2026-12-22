@@ -24,8 +24,10 @@ public enum MonthRest {
         for (i, d) in p.futureWorkdays.enumerated() where i < p.futureBudgets.count { budgets[d] = p.futureBudgets[i] }
         var out: [FutureDay] = []
         var day = cal.date(byAdding: .day, value: 1, to: today)!
-        while cal.component(.month, from: day) == month {
+        // A month runs to its last day; a week to the day it resets.
+        while true {
             let s = f.string(from: day)
+            guard p.cycleEnd.map({ s <= $0 }) ?? (cal.component(.month, from: day) == month) else { break }
             out.append(FutureDay(date: s, budget: budgets[s] ?? 0, isWorkday: budgets[s] != nil))
             day = cal.date(byAdding: .day, value: 1, to: day)!
         }
